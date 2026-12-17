@@ -1,0 +1,1 @@
+Antes de criar ou alterar jogabilidade, movimentação, combate, animações, efeitos, áudio ou menus, use a skill `craft-game-floors`. Se ela estiver ausente, peça autorização ao usuário antes de executar `unity skill install <client>`.
