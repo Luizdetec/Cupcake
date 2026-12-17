@@ -16,6 +16,8 @@ namespace Mare
             }
         }
         readonly List<Ledge> ledges = new();
+        readonly Market market = new();
+        readonly float[] pageAltitudes = new float[5];
         readonly Transform[] charts = new Transform[5];
         readonly CatRig[] neighbors = new CatRig[6];
         readonly CatRig[] crowd = new CatRig[12];
@@ -23,7 +25,7 @@ namespace Mare
             new(27.6f,0,1.35f),new(5.6f,0,1.4f),new(-19,0,1.45f),
             new(-31,0,.6f),new(13,0,-2),new(-10,0,-1.8f)
         };
-        readonly string[] names = { "Tito", "Bento", "Bruma", "Pingo", "Dona Nuvem", "Farofa" };
+        readonly string[] prompts = { "Falar com Tito", "Falar com Bento", "Falar com Bruma", "Falar com Pingo", "Falar com Dona Nuvem", "Falar com Farofa" };
         readonly Transform props;
         readonly Soundtrack sound;
         readonly CombatInk ink;
@@ -35,7 +37,9 @@ namespace Mare
         public int Nearest { get; private set; } = -1;
         public int Pages { get; private set; }
         public Vector3 Velocity => velocity.XZ();
-        public string Near => Nearest < 0 ? "" : "Falar com " + names[Nearest];
+        public bool Dashing => dash > 0;
+        public Vector3 Partner => Nearest < 0 ? Position + Vector3.right : homes[Nearest];
+        public string Near => Nearest < 0 ? "" : prompts[Nearest];
         public bool OnPier => Position.x >= 30 && Mathf.Abs(Position.z) < 2.6f;
         public Vector3 Goal(Chapter step) => Story.Contact(step) < 0 ? new Vector3(31, 0, 0) : homes[Story.Contact(step)];
 
@@ -56,11 +60,11 @@ namespace Mare
             }
             for (int i = 0; i < crowd.Length; i++)
             {
-                var cat = new CatRig(root, 6 + i % 3);
+                var cat = new CatRig(root, 9 + (i % 3 + i / 6 * 3 + i % 6 / 3) % 6);
                 int seat = i % 6;
                 cat.Root.position = new Vector3((i < 6 ? -4.2f : 4.2f) + (seat % 3 - 1) * 1.02f, .47f + seat / 3 * .68f, 6.1f + seat / 3 * 1.17f);
                 cat.Root.rotation = Quaternion.Euler(0, i < 6 ? 150 : 210, 0);
-                cat.Root.localScale = Vector3.one * (.79f + .04f * (i % 4));
+                cat.Root.localScale = Vector3.one * (.69f + .034f * (i % 4));
                 crowd[i] = cat;
             }
             Roof(-34, 3.5f, 1.15f, 2.4f);
@@ -74,6 +78,7 @@ namespace Mare
             Roof(15.6f, 3.58f, 3.32f, 2.63f);
             Roof(18.7f, 3.43f, 2.32f, 2.36f);
             Roof(21.6f, 3.46f, 1.2f, 2.4f);
+            market.Finish(props);
             Chart(0, -31.3f, 3.6f, 2.35f);
             Chart(1, -24.9f, 3.3f, 2.44f);
             Chart(2, -9.2f, 3.45f, 2.12f);
@@ -81,51 +86,25 @@ namespace Mare
             Chart(4, 30, -3.45f, 0);
         }
 
-        Transform Block(Transform root, Vector3 position, Vector3 scale, string color)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.GetComponent<Collider>().enabled = false;
-            go.transform.SetParent(root, false);
-            go.transform.localPosition = position;
-            go.transform.localScale = scale;
-            go.GetComponent<MeshRenderer>().sharedMaterial = Ink.Paint(color);
-            return go.transform;
-        }
-
         void Roof(float x, float z, float y, float width)
         {
+            market.Stand(x, z, width, y, ledges.Count);
             ledges.Add(new Ledge(x, z, width, 2.08f, y));
-            var row = new GameObject("Alpendre").transform;
-            row.SetParent(props, false);
-            row.localPosition = new Vector3(x, y, z);
-            for (int side = -1; side <= 1; side += 2)
-                Block(row, new Vector3(side * (width / 2 - .16f), -y / 2, .79f), new Vector3(.105f, y, .12f), "784844");
-            Block(row, new Vector3(0, -.14f, 0), new Vector3(width + .06f, .18f, 1.98f), "844947");
-            for (int i = 0; i < 9; i++)
-            {
-                string color = i % 2 == 1 ? "FFE5AE" : y > 2 ? "BD5940" : "247673";
-                float pos = width * ((i + .5f) / 9 - .5f);
-                Block(row, new Vector3(pos, -.047f, 0), new Vector3(width / 9, .094f, 2.08f), color);
-                Block(row, new Vector3(pos, i % 2 == 0 ? -.16f : -.135f, -1.025f), new Vector3(width / 9, .27f, .046f), color);
-            }
         }
 
         void Chart(int i, float x, float z, float y)
         {
-            var chart = new GameObject("Fragmento de mapa").transform;
+            var chart = Market.Scroll(props);
             charts[i] = chart;
-            chart.SetParent(props, false);
-            chart.position = new Vector3(x, y + .7f, z);
-            Block(chart, Vector3.zero, new Vector3(.45f, .52f, .051f), "FFF3AE");
-            Block(chart, new Vector3(0, .245f, 0), new Vector3(.52f, .08f, .10f), "DE8739");
-            Block(chart, new Vector3(0, -.245f, 0), new Vector3(.52f, .08f, .10f), "DE8739");
-            Block(chart, Vector3.zero, new Vector3(.17f, .17f, .062f), "A53E3C").localRotation = Quaternion.Euler(0, 0, 45);
+            pageAltitudes[i] = y + .71f;
+            chart.position = new Vector3(x, pageAltitudes[i], z);
         }
 
         public void Populate(int hidden, bool watching)
         {
             for (int i = 0; i < neighbors.Length; i++) neighbors[i].Root.gameObject.SetActive(i != hidden);
-            foreach (var cat in crowd) cat.Root.gameObject.SetActive(watching);
+            for (int i = 0; i < crowd.Length; i++)
+                crowd[i].Root.gameObject.SetActive(watching && (hidden == -1 || i % 6 < 3));
         }
 
         public void Reset(Vector3 place, int found)
@@ -149,7 +128,7 @@ namespace Mare
             for (int i = 0; i < neighbors.Length; i++)
             {
                 var cat = neighbors[i];
-                if (!cat.Root.gameObject.activeSelf) continue;
+                if (!cat.Root.gameObject.activeSelf || Mathf.Abs(homes[i].x - Position.x) > 19) continue;
                 Vector3 toHero = Position - homes[i];
                 float yaw = toHero.sqrMagnitude < 7 ? Mathf.Atan2(toHero.x, toHero.z) * Mathf.Rad2Deg : 193 + Mathf.Sin(time + i) * 15;
                 cat.Root.rotation = Quaternion.Slerp(cat.Root.rotation, Quaternion.Euler(0, yaw, 0), 1 - Mathf.Exp(-dt * 9));
@@ -158,13 +137,35 @@ namespace Mare
             for (int i = 0; i < crowd.Length; i++)
             {
                 var cat = crowd[i];
-                if (cat.Root.gameObject.activeSelf) cat.Pose(dt, Vector3.zero, false, "cheer", Mathf.Repeat(time * .6f + i * .21f, 1), 0);
+                if (!cat.Root.gameObject.activeSelf) continue;
+                float rhythm = time * (.78f + i * .019f) + i * 2.14f;
+                bool excited = Mathf.Sin(rhythm) > .33f;
+                cat.Pose(dt, Vector3.zero, false, excited ? "cheer" : "idle", Mathf.Repeat(rhythm, 1), 0);
             }
-            foreach (var chart in charts) chart.rotation = Quaternion.Euler(5, Mathf.Sin(time * 1.9f) * 39, time * 12);
+            for (int i = 0; i < charts.Length; i++)
+            {
+                Transform chart = charts[i];
+                if (!chart.gameObject.activeSelf) continue;
+                var p = chart.position;
+                p.y = pageAltitudes[i] + .08f * Mathf.Sin(time * 2.9f + i);
+                chart.position = p;
+                chart.rotation = Quaternion.Euler(-12, Mathf.Sin(time * 1.9f + i) * 29, 9 * Mathf.Cos(time * 2.1f + i));
+            }
+        }
+
+        public void FacePartner(CatRig hero, float dt)
+        {
+            velocity = Vector2.zero;
+            dash = dashBuffer = jumpBuffer = 0;
+            var aim = (Partner - Position).Flat().normalized;
+            if (aim != Vector2.zero)
+                hero.Root.rotation = Quaternion.Slerp(hero.Root.rotation, Quaternion.LookRotation(aim.XZ()), 1 - Mathf.Exp(-dt * 13f));
+            hero.Pose(dt, Vector3.zero, false, "idle", 0, 0);
         }
 
         public int Move(Controls input, CatRig hero, float dt)
         {
+            if (dt <= 0) return 0;
             int slices = Mathf.Max(1, Mathf.CeilToInt(dt * 120));
             for (int i = 0; i < slices; i++)
             {
@@ -193,6 +194,7 @@ namespace Mare
                 cooldown = .51f;
                 dashBuffer = 0;
                 sound.Play("dodge", .65f);
+                sound.Play("roll", .32f);
                 ink.Spray(Position + Vector3.up * .4f, Ink.Mint, 8, .6f);
             }
             bool rolling = dash > 0;
@@ -212,6 +214,7 @@ namespace Mare
                 jumpBuffer = grace = 0;
                 sound.Play("jump", .65f);
             }
+            var wanted = velocity;
             pos += velocity * dt;
             pos.x = Mathf.Clamp(pos.x, -35.6f, 31.72f);
             pos.y = Mathf.Clamp(pos.y, -4.19f, 4.18f);
@@ -221,7 +224,11 @@ namespace Mare
             {
                 Vector2 gap = pos - homes[i].Flat();
                 float dist = gap.magnitude;
-                if (Position.y < .7f && dist < .70f) pos = homes[i].Flat() + gap.normalized * .70f;
+                if (Position.y < .7f && dist < .70f)
+                {
+                    var normal = dist > .0001f ? gap / dist : wanted.sqrMagnitude > .001f ? wanted.normalized : Vector2.down;
+                    pos = homes[i].Flat() + normal * .70f;
+                }
                 if (dist < closest && Position.y < .25f)
                 {
                     Nearest = i;
@@ -230,7 +237,29 @@ namespace Mare
             }
             Floor = 0;
             foreach (var ledge in ledges)
-                if (ledge.bounds.Contains(pos) && Position.y >= ledge.top - .03f) Floor = ledge.top;
+            {
+                Rect box = ledge.bounds;
+                if (pos.x < box.xMin - .26f || pos.x > box.xMax + .26f || pos.y < box.yMin - .26f) continue;
+                if (Position.y >= ledge.top - .035f)
+                {
+                    if (box.Contains(pos)) Floor = Mathf.Max(Floor, ledge.top);
+                    continue;
+                }
+                if (pos.y < box.yMin || pos.x < box.xMin || pos.x > box.xMax)
+                {
+                    var edge = new Vector2(Mathf.Clamp(pos.x, box.xMin, box.xMax), Mathf.Max(pos.y, box.yMin));
+                    Vector2 separation = pos - edge;
+                    if (separation.sqrMagnitude < .24f * .24f)
+                        pos = edge + separation.normalized * .24f;
+                }
+                else
+                {
+                    pos.y = box.yMin - .24f;
+                }
+            }
+            // Pushing the feet clear of a neighbor on landing must not add momentum.
+            velocity = Vector2.ClampMagnitude((pos - Position.Flat()) / dt, wanted.magnitude);
+            if (Vector2.Dot(velocity, wanted) < 0) velocity = Vector2.zero;
             float y = Position.y + (rising - 10.5f * dt) * dt;
             rising -= dt * 21;
             grace -= dt;
@@ -238,14 +267,14 @@ namespace Mare
             {
                 if (rising < -4)
                 {
-                    sound.Play("step", .85f);
+                    sound.Play(pos.x > 27 || Floor > 0 ? "deck" : "step", .77f);
                     ink.Spray(pos.XZ(Floor + .1f), Ink.Paper, 6, .35f);
                 }
                 rising = 0;
                 y = Floor;
                 grace = .11f;
                 steps += velocity.magnitude * dt;
-                if (steps > 1.19f) { sound.Play("step", .34f); steps = 0; }
+                if (steps > 1.19f) { sound.Play(pos.x > 27 || Floor > 0 ? "deck" : "step", .33f); steps = 0; }
             }
             Position = pos.XZ(y);
         }

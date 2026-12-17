@@ -55,7 +55,7 @@ namespace Mare
             _ => 1
         };
 
-        static Line Cupcake(string text) => new(0, "Cupcake", text);
+        static Line Cupcake(string text, int face = 0) => new(face, "Cupcake", text);
         static Line Bruma(string text) => new(1, "Mestra Bruma", text);
         static Line Captain(string text) => new(2, "Capitão Bento", text);
         static Line Tito(string text) => new(3, "Tito, o barqueiro", text);
@@ -65,7 +65,7 @@ namespace Mare
             Chapter.Boat => new[]{
                 Cupcake("Quanto pela Sardinha hoje, Tito? Tenho doze coroas e uma bússola que aponta pra padaria."),
                 Tito("As mesmas novecentas de ontem. Mas olha o cartaz do torneio, ali na praça. A bolsa da campeã dá certinho."),
-                Cupcake("Novecentas? E eu aqui contando moeda debaixo das mesas há três verões."),
+                Cupcake("Novecentas! Vou pedir emprestada a caneta da peixaria. A espada eu resolvo depois.",9),
                 Tito("Bento cuida das inscrições. Vai logo, antes que bata o sino da soneca.")
             },
             Chapter.Enter => new[]{
@@ -77,32 +77,34 @@ namespace Mare
             },
             Chapter.Dodge => new[]{
                 Bruma("Vi você escapar de três peixeiros com um linguado na boca. Quero ver se escapa de mim."),
-                Cupcake("Dois peixeiros. O terceiro era o dono do prato."),
-                Bruma("Fique no alcance do meu golpe. Quando o aviso ficar dourado, esquive com Espaço. Quero ver o fio passar raspando.")
+                Cupcake("Dois peixeiros. O terceiro era o dono do prato.",9),
+                Bruma(Controls.UsingPad?"Fique ao alcance do sabre. Quando o aviso ficar dourado, esquive com B. Quero ver o fio passar raspando.":"Fique ao alcance do sabre. Quando o aviso ficar dourado, esquive com Espaço. Quero ver o fio passar raspando.")
             },
             Chapter.Blade => new[]{
-                Bruma("Nem um bigode a menos. Pegue meu sabre. Aproxime-se e deixe os cortes saírem no ritmo dos seus passos."),
-                Bruma("Logo depois de acertar um corte, aperte J para emendar uma estocada. Depois de uma esquiva perfeita, J vira contra-ataque."),
-                Bruma("Acertos carregam o Giro de Maré. Quando a barra encher, use K perto de mim. E trate de devolver o sabre inteiro.")
+                new Line(11,"Mestra Bruma","Nem um bigode a menos. Pegue meu sabre. Chegue perto e os cortes saem sozinhos. Pode continuar se movendo."),
+                Bruma(Controls.UsingPad?"Aperte X logo depois de um corte para emendar a Estocada. Depois de uma esquiva perfeita, X vira contra-ataque.":"Aperte J logo depois de um corte para emendar a Estocada. Depois de uma esquiva perfeita, J vira contra-ataque."),
+                Bruma(Controls.UsingPad?"Com a barra cheia, Y faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.":"Com a barra cheia, K faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.")
             },
             Chapter.Quarter => new[]{
                 Captain("Primeiro duelo, contra Lila! A última vez que alguém a viu parada foi quando achou uma caixa do tamanho exato."),
-                Cupcake("Vou sair da linha da estocada e encurtar a distância com J.")
+                new Line(4,"Lila, a Veloz","Coube até a cauda. Você também teria ficado lá."),
+                Cupcake("Reconheço esses passos. Você vai saltar de lado assim que errar a estocada.",10)
             },
             Chapter.Semi => new[]{
-                Captain("Balu largou uma fornada de pães para vir à semifinal. Atenção ao sabre pesado e ao golpe circular."),
-                Cupcake("Se eu sair cedo demais, perco a chance de contra-atacar. Vou esperar o brilho dourado.")
+                new Line(5,"Balu do Forno","Tem doze pães no meu forno. Se queimar um, vou descontar do prêmio."),
+                Cupcake("O pão da ponta vai queimar. Eu durmo em cima da sua chaminé, Balu."),
+                new Line(5,"Balu do Forno","Então já sabe o barulho que eu faço antes de girar. Ouça bem.")
             },
             Chapter.Final => new[]{
                 Captain("A final é comigo, Cupcake. O último que me venceu hoje dorme na minha cadeira."),
                 Cupcake("E quem foi?"),
-                Captain("Meu filho de três meses. Em guarda!"),
-                Cupcake("A guarda dele segura os cortes simples. Vou emendar técnicas logo depois dos acertos.")
+                new Line(12,"Capitão Bento","Meu filho de três meses. Em guarda!"),
+                Cupcake("O sabre dele cobre a frente inteira. É pelo flanco que eu vou entrar.",10)
             },
             Chapter.Prize => new[]{
                 Tito("Novecentas coroas, contadinhas. A Sardinha é sua. Onde quer que eu escreva seu endereço no registro?"),
                 Cupcake("Escreve aí. Onde a Sardinha estiver."),
-                Tito("Que sorte. A maré está virando. Ela te espera na ponta do píer.")
+                Tito("Vou escrever a lápis. Nunca se sabe com o vento. Ela te espera na ponta do píer.")
             },
             _ => new[] { Cupcake("Passei a vida inteira vendo os barcos sumirem daqui. Hoje é a minha vez.") }
         };
@@ -111,10 +113,10 @@ namespace Mare
         {
             0 => new[] { Tito("Um marinheiro só precisa de vento, água doce e uma caixa seca pra dormir.") },
             1 => new[] { Captain("O parágrafo nono exige uma pausa se um raio de sol atingir o tapete dos juízes.") },
-            2 => new[] { Bruma("Até a guarda treina em cima dos telhados. Pule com F e procure os cinco pedaços do mapa.") },
-            3 => new[] { new Line(3, "Pingo, o padeiro", "A prefeitura mediu a sombra do meu toldo e decidiu que devo duas horas de sol ao vizinho.") },
-            4 => new[] { new Line(1, "Dona Nuvem", "A ponte está interditada. Um filhote decidiu tirar uma soneca bem no meio dela.") },
-            _ => new[] { new Line(3, "Farofa, o carteiro", "Levei três dias pra entregar uma caixa. Estava muito confortável lá dentro.") }
+            2 => new[] { Bruma("Quatro pedaços da carta náutica caíram nos toldos. O quinto foi parar lá no píer. Suba pelos caixotes baixos.") },
+            3 => new[] { new Line(6, "Pingo, o padeiro", "A prefeitura mediu a sombra do meu toldo e decidiu que devo duas horas de sol ao vizinho.") },
+            4 => new[] { new Line(7, "Dona Nuvem", "A ponte está interditada. Um filhote decidiu tirar uma soneca bem no meio dela.") },
+            _ => new[] { new Line(8, "Farofa, o carteiro", "Levei três dias pra entregar uma caixa. Estava muito confortável lá dentro.") }
         };
 
         public static string Place(float x) => x switch

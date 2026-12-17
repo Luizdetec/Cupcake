@@ -29,6 +29,43 @@ namespace Mare
         readonly List<Burst> bursts = new(100);
         readonly List<Slash> slashes = new(4);
         readonly Material paint;
+        float clock;
+        float swell;
+        Vector3 vortex;
+
+        public void Whirl(Vector3 at)
+        {
+            vortex = at;
+            swell = .43f;
+        }
+
+        void DrawWhirl(float dt)
+        {
+            if (swell <= 0) return;
+            swell = Mathf.Max(0, swell - dt);
+            float p = 1 - swell / .43f;
+            float radius = 1.05f + 1.3f * (1 - Mathf.Pow(1 - p, 3));
+            for (int arm = 0; arm < 3; arm++)
+            {
+                Vector3 previous = Vector3.zero, lastEdge = Vector3.zero;
+                for (int i = 0; i <= 32; i++)
+                {
+                    float t = i / 32f;
+                    float angle = p * 6.0f + arm * 2.0944f + t * 1.96f;
+                    Vector3 outward = new(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                    float width = Mathf.Pow(Mathf.Sin(Mathf.PI * .999f * t), .82f) * (1 - p);
+                    var edge = vortex + outward * (radius * (.71f + .29f * t)) + Vector3.up * (.17f + .51f * t + .33f * p);
+                    var inner = edge - (outward * .48f + Vector3.up * .25f) * width;
+                    if (i > 0)
+                    {
+                        Quad(previous, lastEdge, edge, inner, Alpha(Mint.linear * 1.9f, width * .79f));
+                        Quad(lastEdge, lastEdge + Vector3.up * (.062f * width), edge + Vector3.up * (.062f * width), edge, Alpha(Paper * 2, width));
+                    }
+                    previous = inner;
+                    lastEdge = edge;
+                }
+            }
+        }
 
         public CombatInk(Transform root)
         {
@@ -108,12 +145,20 @@ namespace Mare
             if (!d.Warning) return;
             Vector3 origin = offset + d.Origin.XZ(.087f);
             float yaw = Mathf.Atan2(d.Aim.x, d.Aim.y) * Mathf.Rad2Deg;
-            Color tint = d.PerfectWindow ? Gold : Coral;
+            bool danger = d.Threatened;
+            bool perfect = d.PerfectWindow && danger && d.DodgeReady >= 1;
+            Color tint = perfect ? Gold : danger ? Coral : Mint;
             float fill = d.Reach * d.WarningProgress;
-            Arc(origin, 0, d.Reach, Alpha(new Color(1, .035f, .015f), .23f), yaw, d.HalfAngle);
-            Arc(origin, 0, fill, Alpha(tint.linear, .47f), yaw, d.HalfAngle);
-            Arc(origin, d.Reach - .05f, d.Reach, tint.linear * 1.65f, yaw, d.HalfAngle);
-            Arc(origin, Mathf.Max(0, fill - .04f), fill, Paper * 1.3f, yaw, d.HalfAngle);
+            Arc(origin, 0, d.Reach, Alpha(Navy.linear, danger ? .25f : .12f), yaw, d.HalfAngle);
+            Arc(origin, 0, fill, Alpha(tint.linear, danger ? .52f : .21f), yaw, d.HalfAngle);
+            Arc(origin, d.Reach - .068f, d.Reach, tint.linear * (perfect ? 2.35f : 1.35f), yaw, d.HalfAngle);
+            Arc(origin, Mathf.Max(0, fill - .043f), fill, Alpha(Paper * 1.3f, danger ? .96f : .57f), yaw, d.HalfAngle);
+            if (perfect)
+            {
+                var signal = offset + d.Hero.Position.XZ(.14f);
+                for (int i = 0; i < 4; i++)
+                    Arc(signal, .50f, .56f, Gold.linear * 2.3f, i * 90 + clock * 220, 34);
+            }
             if (d.HalfAngle < 180)
             {
                 for (int sign = -1; sign <= 1; sign += 2)
@@ -182,24 +227,63 @@ namespace Mare
         {
             bursts.Clear();
             slashes.Clear();
+            swell = 0;
             mesh.Clear();
         }
 
-        public void Draw(float dt, Vector3 player, float floor, Duel duel, Vector3 center, bool ring)
+        void Contact(Vector3 position, float radius)
         {
+            Arc(position, 0, radius * .66f, Alpha(Navy.linear, .29f));
+            Arc(position, radius * .66f, radius * .84f, Alpha(Navy.linear, .20f));
+            Arc(position, radius * .84f, radius, Alpha(Navy.linear, .09f));
+        }
+
+        void DriftingPetals(Vector3 focus, bool arena)
+        {
+            int count = arena ? 19 : 34;
+            for (int i = 0; i < count; i++)
+            {
+                float seed = i * 7.161f;
+                float age = Mathf.Repeat(clock * (.117f + .023f * Mathf.Sin(seed)) + seed * .385f, 1);
+                float x = Mathf.Repeat(seed * 13.1f + age * 4 + Mathf.Sin(clock * 1.4f + seed) - focus.x + 12, 24) - 12;
+                float z = arena ? 4.5f + Mathf.Sin(seed) * 1.6f : Mathf.Sin(seed) * 4;
+                float y = (1 - age) * 5.25f;
+                Vector3 p = new(focus.x + x, y, z);
+                float radius = .037f + .028f * Mathf.Sin(seed);
+                Vector3 width = new Vector3(Mathf.Sin(seed + clock * 3), Mathf.Cos(seed + clock * 2), 0) * radius;
+                Vector3 height = Vector3.Cross(width, Vector3.forward) * .53f;
+                Color tint = i % 3 == 0 ? Gold : i % 3 == 1 ? Paper : Coral;
+                Quad(p - width, p + height, p + width, p - height, Alpha(tint.linear * 1.5f, Mathf.Clamp01(5 * age) * Mathf.Clamp01(6 * (1 - age)) * .86f));
+            }
+        }
+
+        public void Draw(float dt, Vector3 player, float floor, Duel duel, Vector3 center, bool ring, bool chat)
+        {
+            clock += dt;
             vertices.Clear(); colors.Clear(); indices.Clear();
+            DriftingPetals(player, ring);
             if (ring)
             {
-                Arc(center + Vector3.up * .069f, Duel.ArenaRadius - .05f, Duel.ArenaRadius, Alpha(Gold, .82f));
+                var edge = center + Vector3.up * .055f;
+                Arc(edge, Duel.ArenaRadius - .038f, Duel.ArenaRadius, Alpha(Gold, .78f));
                 Telegraph(duel, center);
-                var target = center + duel.Rival.Position.XZ(.10f);
-                Arc(target, .48f, .53f, Coral.linear);
-                Arc(target, 0, .44f, Alpha(Navy.linear, .43f));
+                var target = center + duel.Rival.Position.XZ(.056f);
+                Contact(target, .50f);
+                for (int i = 0; i < 4; i++)
+                    Arc(target, .51f, .557f, duel.Exposed ? Gold.linear * 2 : Coral.linear, i * 90 + clock * 28, 36);
+                if (duel.CounterLeft > 0)
+                    Arc(target, .61f, .65f, Mint.linear * 1.5f, 90, 180 * Mathf.Clamp01(duel.CounterLeft / 1.7f));
             }
-            var feet = new Vector3(player.x, floor + .095f, player.z);
-            Arc(feet, 0, .41f, Alpha(Navy.linear, .40f));
-            Arc(feet, .42f, .466f, Alpha(Mint.linear * 1.5f, .9f));
+            var feet = new Vector3(player.x, floor + .038f, player.z);
+            Contact(feet, .45f - Mathf.Clamp01((player.y - floor) * .6f) * .165f);
+            if (!chat)
+            {
+                var tone = Alpha(Mint.linear * 1.6f, ring ? .95f : .58f);
+                Arc(feet, .395f, .428f, tone);
+                if (ring && duel.CanChain) Arc(feet, .462f, .50f, Gold.linear * 2.15f, 90, 180 * duel.ChainFraction);
+            }
             DrawCuts(dt);
+            DrawWhirl(dt);
             for (int i = bursts.Count - 1; i >= 0; i--)
             {
                 var b = bursts[i];

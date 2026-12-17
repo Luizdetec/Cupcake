@@ -34,6 +34,24 @@ Shader "Mare/Porcelain"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            float _HarborTime;
+            float4 _DuelCenter;
+
+            float hash(float2 p)
+            {
+                float3 q = frac(p.xyx * float3(.1031,.1030,.0973));
+                q += dot(q, q.yzx + 33.33);
+                return frac((q.x + q.y) * q.z);
+            }
+
+            float wash(float2 p)
+            {
+                float2 cell = floor(p);
+                float2 u = frac(p);
+                u = u*u*(3-2*u);
+                return lerp(lerp(hash(cell), hash(cell+float2(1,0)),u.x),
+                    lerp(hash(cell+float2(0,1)), hash(cell+1),u.x),u.y);
+            }
             struct Varyings
             {
                 float4 clipPos : SV_POSITION;
@@ -55,15 +73,37 @@ Shader "Mare/Porcelain"
                 half3 normal = normalize(i.normal);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 half n = dot(normal, sun.direction);
-                half lit = smoothstep(-0.06h,0.005h,n) * sun.shadowAttenuation;
-                half bright = smoothstep(0.58h,0.62h,n) * lit;
-                half3 ramp = lerp(half3(.45,.53,.71),half3(.91,.89,.89),lit);
-                ramp = lerp(ramp,sun.color * half3(1.07,1.08,1.11),bright);
-                half rim = smoothstep(.73,.84,1 - saturate(dot(normal,GetWorldSpaceNormalizeViewDir(i.world))));
-                half3 c = i.color * ramp + half3(.012,.014,.032) * (1-lit) + rim * lit * half3(.16,.112,.054);
-                half haze = smoothstep(5,41,i.world.z) * .78;
-                c = lerp(c,half3(.53,.76,.83),haze);
-                return half4(lerp(c,half3(2.2,1.82,1.3),_Flash),1);
+                half lit = smoothstep(-.065h,.012h,n) * sun.shadowAttenuation;
+                half bright = smoothstep(.51h,.58h,n) * lit;
+                half up = saturate(normal.y*.5h+.5h);
+                half3 penumbra = lerp(half3(.46,.32,.39),half3(.42,.60,.83),up);
+                half3 ramp = lerp(penumbra,half3(1,.92,.86),lit);
+                ramp = lerp(ramp, sun.color * half3(1.21,1.18,1.15),bright);
+                half rim = 1-saturate(dot(normal,GetWorldSpaceNormalizeViewDir(i.world)));
+                half3 c = i.color * ramp;
+                if (_Edge > 0)
+                {
+                    half3 glint=lerp(half3(.056,.128,.17),half3(.73,.45,.18),saturate(n+.35));
+                    c += glint * smoothstep(.62,.77,rim) * (.4+.6*up);
+                    c += .095*i.color + half3(.007,.009,.024)*(1-lit);
+                    c = lerp(c,c*1.55 + half3(.9,.55,.21),_Flash);
+                }
+                else
+                {
+                    float2 plane = i.world.xz - i.world.y * float2(.52,.68);
+                    float2 uv = plane * .16 + float2(_HarborTime*.019, -.03*_HarborTime);
+                    half cloud=wash(uv)*.62+wash(uv*2.93)*.28+wash(uv*7.2)*.1;
+                    half shade=smoothstep(.51,.68,cloud);
+                    half contact=saturate((.48-i.world.y)*1.75)*(1-saturate(normal.y));
+                    c *= lerp(half3(1.025,1.01,1),half3(.65,.77,.92),shade);
+                    c *= 1-.37*contact;
+                    c += lit*smoothstep(.81,.93,rim)*half3(.103,.063,.026);
+                    half outside=smoothstep(4.1,7.3,distance(i.world.xz,_DuelCenter.xz));
+                    c *= lerp(half3(1,1,1),half3(.58,.65,.75),outside*_DuelCenter.w);
+                    half haze = smoothstep(5,32,i.world.z)*.74;
+                    c = lerp(c,half3(.47,.71,.86),haze);
+                }
+                return half4(c,1);
             }
             ENDHLSL
         }
@@ -81,7 +121,7 @@ Shader "Mare/Porcelain"
                 if (_Edge < .001) return float4(0,0,0,1);
                 float4 p = TransformObjectToHClip(v.positionOS.xyz);
                 float3 normal = mul((float3x3)UNITY_MATRIX_V,TransformObjectToWorldNormal(v.normalOS));
-                p.xy += normal.xy * _Edge * p.w / _ScreenParams.xy;
+                p.xy += normal.xy * _Edge * p.w / _ScreenParams.xy * clamp(_ScreenParams.y/1000,.74,1.9);
                 #if UNITY_REVERSED_Z
                     p.z -= .00008;
                 #else

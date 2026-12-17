@@ -26,6 +26,41 @@ Check(cancel.Hero.Action=="attack","O movimento bloqueou o ataque automático");
 cancel.Step(Vector2.up,true,true,false);
 Check(cancel.Hero.Action=="dodge","Esquiva perdeu prioridade para a estocada");
 
+var skip = new Duel(1);
+for (int tick=0;tick<150 && !skip.CanChain;tick++) skip.Step(Vector2.right,false,false,false);
+Check(skip.CanChain,"O primeiro corte não abriu a janela de elo");
+skip.Step(Vector2.up,true,false,false);
+Check(!skip.CanChain && skip.Hero.Action=="dodge","A dica de elo continuou ativa durante a esquiva");
+
+var lesson = new Duel(0, true);
+for (int i=0;i<570;i++) lesson.Step(Vector2.zero,false,false,false);
+Check(lesson.NeedsTechnique && lesson.Rival.Hp==1 && !lesson.Won, "O treino da história foi vencido só com a espada automática");
+for (int i=0;i<160 && !lesson.Won;i++) lesson.Step(Vector2.zero,false,true,false);
+Check(lesson.Won && !lesson.NeedsTechnique,"A técnica não concluiu a aula");
+
+var flanking = new Duel(3);
+for (int i=0; i<150 && !flanking.Warning; i++) flanking.Step(Vector2.zero,false,false,false);
+Check(flanking.Guarded && flanking.Threatened,"A primeira estocada deveria ameaçar a posição inicial");
+var start=flanking.Origin;
+for (int i=0;i<19;i++)
+    flanking.Step(new Vector2(.85f,.53f),i==0,false,false);
+Check(flanking.Warning && flanking.Origin==start && !flanking.Threatened,"O aviso não permaneceu na direção anunciada");
+
+var rng = new System.Random(751);
+for(int index=0;index<36;index++)
+{
+    var duel=new Duel(1+index%3);
+    Vector2 move=Vector2.zero;
+    for (int tick=0;tick<1800 && !duel.Lost && !duel.Won;tick++)
+    {
+        if (tick%21==0) move=new Vector2(rng.Next(-1,2),rng.Next(-1,2)).normalized;
+        duel.Step(move,tick%48==0,tick%113==0,tick%178==0);
+        Check(duel.Hero.Position.magnitude<=Duel.ArenaRadius+.001f && duel.Rival.Position.magnitude<=Duel.ArenaRadius+.001f,
+            $"Saída da arena ou posição inválida na luta {index}");
+        Check(Vector2.Distance(duel.Hero.Position,duel.Rival.Position)>=.93f,$"Lutadores sobrepostos na luta {index}");
+    }
+}
+
 var results=new List<string>();
 for(int round=-1;round<=3;round++)
 {

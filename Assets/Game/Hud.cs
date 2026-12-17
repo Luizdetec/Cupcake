@@ -1,41 +1,69 @@
 using UnityEngine;
 using UnityEngine.UI;
+using Image = UnityEngine.UI.Image;
 using static Mare.Ink;
 
 namespace Mare
 {
     public sealed class Hud
     {
-        readonly RectTransform canvas, sheet, title, menu, chat, field, fight, ending;
-        readonly Text heading, sub, help, speaker, words, objective, details, prompt, location;
-        readonly Text status, count, threat, advice, award, closing;
-        readonly RawImage portrait, horizon;
-        readonly RectTransform pause;
-        readonly Image arrow, warning, menuAccent;
-        readonly Image[] choices = new Image[6];
-        readonly Text[] labels = new Text[6];
+        sealed class Row
+        {
+            public RectTransform hit;
+            public Image ribbon;
+            public Text label;
+            public float focus;
+        }
+
+        sealed class Plate
+        {
+            public Text name, health;
+            public RawImage portrait;
+            public Image bar, lag;
+            public int hp = -1;
+            public float flash;
+        }
+
+        sealed class Ability
+        {
+            public RectTransform root;
+            public Image symbol, halo, key, charge;
+            public Text input, name;
+            public bool available;
+            public float pulse;
+        }
+
+        readonly RectTransform canvas, field, fight, chat, ending, pause, title, mast, menu, sheet, plaque;
+        readonly RectTransform compass, destination, prompt, districtName, danger, stance, combo, tip, reward;
         readonly Font book, body, heavy;
-        readonly Sprite pill, disc;
-        readonly Texture2D faces;
-        readonly Image[] hp = new Image[2], lag = new Image[2];
-        readonly Text[] names = new Text[2], health = new Text[2];
-        readonly Image[] charge = new Image[4], keys = new Image[4];
-        readonly Text[] moves = new Text[4], hotkeys = new Text[4];
-        readonly Text exploreKeys;
-        readonly string[] pc = { "AUTO", "ESPAÇO", "J", "K" };
-        readonly string[] pad = { "AUTO", "B", "X", "Y" };
+        readonly Texture2D faces, neighbors;
+        readonly Sprite frame, chip, keycap, disk, bezel, hint, sparkle, glow, flourish, sel, idle;
+        readonly Text objective, money, maps, location, use, action, exploreKeys, status, threat, attitude;
+        readonly Text speaker, words, advance, closing, heading, sub, help, count, advice, award;
+        readonly Image warning, alert, pauseRing, curtain;
+        readonly RawImage portrait, horizon, harbor;
+        readonly CanvasGroup districtFade, menuFade, rewardFade;
+        readonly RectTransform[] stars = new RectTransform[8];
+        readonly Row[] rows = new Row[6];
+        readonly Plate[] plates = new Plate[2];
+        readonly Ability[] skills = new Ability[4];
+        readonly string[] pc = { "AUTO", "ESPAÇO", "J", "K" }, pad = { "AUTO", "B", "X", "Y" };
         readonly Text[] numbers = new Text[10];
         readonly float[] age = new float[10];
         readonly Vector3[] marks = new Vector3[10];
-        int selected, size, last;
-        float notice, areaClock;
-        string areaName;
+        readonly float[] numberSide = new float[10];
+        int selected, size, last, lastMoney = -1, lastMaps = -1, streak;
+        float notice, noticeAge, areaClock, fade, opening, clock, speaking, streakPulse, lootPulse;
+        string areaName, keyboardHint, padHint;
         Vector2 mouse;
+        Duel duel;
         public int Selected => selected;
         static Vector2 Left => new(0, .5f);
         static Vector2 Top => new(.5f, 1);
         static Vector2 Bottom => new(.5f, 0);
         static Vector2 Center => new(.5f, .5f);
+        static Vector2 NW => new(0, 1);
+        static Vector2 NE => Vector2.one;
 
         public Hud(Transform owner)
         {
@@ -45,126 +73,206 @@ namespace Mare
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1440, 810);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+
             var fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            book = Font.CreateDynamicFontFromOSFont(new[] { "Georgia Bold Italic", "Georgia-BoldItalic", "Georgia", "Times New Roman" }, 80) ?? fallback;
+            book = Font.CreateDynamicFontFromOSFont(new[] { "Georgia Bold Italic", "Georgia-BoldItalic", "Georgia", "Times New Roman" }, 54) ?? fallback;
             body = Font.CreateDynamicFontFromOSFont(new[] { "Avenir Next Medium", "AvenirNext-Medium", "Trebuchet MS", "Arial" }, 30) ?? fallback;
             heavy = Font.CreateDynamicFontFromOSFont(new[] { "Avenir Next Bold", "AvenirNext-Bold", "Trebuchet MS Bold", "Arial Bold" }, 36) ?? fallback;
-            pill = Round(16);
-            disc = Round(62);
             faces = Resources.Load<Texture2D>("Faces");
+            neighbors = Resources.Load<Texture2D>("Neighbors");
+            var atlas = Resources.Load<Texture2D>("Nautica");
+            Sprite Cut(int x, int y, int w, int h, int border = 0) =>
+                Sprite.Create(atlas, new Rect(x, atlas.height - y - h, w, h), Center, 200, 0,
+                    SpriteMeshType.FullRect, Vector4.one * border);
+            Sprite Icon(int col, int row = 0) => Cut(col * 128, row * 128, 128, 128);
+            frame = Cut(0, 256, 320, 192, 50);
+            chip = Cut(320, 256, 192, 192, 33);
+            keycap = Cut(512, 256, 192, 192, 44);
+            hint = Cut(0, 448, 512, 64);
+            sparkle = Icon(7);
+            disk = Icon(0, 1);
+            bezel = Icon(1, 1);
+            glow = Icon(6, 1);
+            sel = Cut(1024, 0, 1024, 152);
+            idle = Cut(1024, 152, 1024, 152);
+            flourish = Cut(1024, 304, 1024, 144);
+            var divider = Cut(1024, 448, 1024, 64);
+            var scroll = Cut(1280, 512, 768, 256);
+            var tab = Cut(1280, 768, 768, 256);
+
             field = Layer("Porto");
-            var badge = Box(field, new(0, 1), 254, -76, 440, 94, Alpha(Navy, .94f));
-            Label(badge.rectTransform, Left, 24, 20, 392, 27, 18, Gold, "O TORNEIO DAS NOVE VIDAS", heavy, TextAnchor.MiddleLeft);
-            objective = Label(badge.rectTransform, Left, 24, -12, 396, 35, 24, Paper, "", heavy, TextAnchor.MiddleLeft);
-            var purse = Box(field, Vector2.one, -168, -61, 268, 63, Alpha(Navy, .93f));
-            details = Label(purse.rectTransform, Center, 0, 0, 257, 42, 21, Paper, "", heavy);
-            location = Label(field, Top, 0, -71, 480, 58, 36, Paper, "", book);
+            var quest = Node(field, "Missão", NW, 282, -77, 510, 104);
+            Art(quest, tab, Center, 24, -8, 484, 122);
+            compass = Art(quest, Icon(0), Left, 52, 0, 87, 87).rectTransform;
+            Label(quest, Center, 39, 18, 366, 26, 17, Gold, "O TORNEIO DAS NOVE VIDAS", heavy, TextAnchor.MiddleLeft);
+            objective = Label(quest, Center, 40, -12, 368, 42, 23, Paper, "", heavy, TextAnchor.MiddleLeft);
+            var purse = Panel(field, NE, -226, -65, 268, 68);
+            Art(purse, Icon(1), Center, -94, 0, 42, 42);
+            money = Label(purse, Center, -40, 0, 64, 44, 26, Paper, "", heavy);
+            Art(purse, sparkle, Center, 0, 0, 11, 16, Gold);
+            Art(purse, Icon(2), Center, 35, 0, 40, 40);
+            maps = Label(purse, Center, 84, 0, 62, 44, 25, Paper, "", heavy);
+            districtName = Node(field, "Bairro", Top, 0, -67, 342, 84);
+            districtFade = districtName.gameObject.AddComponent<CanvasGroup>();
+            location = Label(districtName, Center, 0, 6, 350, 52, 29, Paper, "", book);
             Shadow(location);
-            arrow = Box(field, Center, 0, 0, 25, 25, Gold, false);
-            arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-            Shadow(arrow);
-            Box(arrow.rectTransform, Center, 0, 0, 13, 13, Navy, false);
-            Box(arrow.rectTransform, Center, 0, 0, 7, 7, Gold, false);
-            prompt = Label(Box(field, Bottom, 0, 141, 370, 48, Alpha(Navy, .94f)).rectTransform, Center, 0, 0, 350, 46, 22, Gold, "", heavy);
-            exploreKeys = Label(Box(field, Bottom, 0, 54, 805, 50, Alpha(Navy, .89f)).rectTransform, Center, 0, 0, 800, 47, 20, Paper, "", heavy);
+            Art(districtName, divider, Center, 0, -25, 264, 21);
+            destination = Node(field, "Destino", Center, 0, 0, 55, 55);
+            Art(destination, glow, Center, 0, 0, 81, 81);
+            Art(destination, Icon(7, 1), Center, 0, 0, 55, 55);
+            prompt = Art(field, sel, Bottom, 0, 127, 390, 64).rectTransform;
+            var interactKey = Art(prompt, keycap, Center, -106, 0, 38, 35, Navy);
+            use = Label(interactKey.rectTransform, Center, 0, 1, 38, 35, 21, Paper, "E", heavy);
+            action = Label(prompt, Center, 25, 1, 258, 46, 22, Navy, "", heavy);
+            var keys = Panel(field, Bottom, 0, 49, 900, 54);
+            exploreKeys = Label(keys, Center, 0, 0, 852, 48, 20, Paper, "", heavy);
+            exploreKeys.supportRichText = true;
+
             fight = Layer("Duelo");
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < plates.Length; i++)
             {
-                bool left = i == 0;
-                var panel = Box(fight, new Vector2(i, 1), left ? 241 : -241, -80, 418, 97, Alpha(Navy, .94f)).rectTransform;
-                var color = left ? Mint : Coral;
-                names[i] = Label(panel, Left, 22, 15, 277, 44, 26, Paper, "", heavy, TextAnchor.MiddleLeft);
-                health[i] = Label(panel, Center, 124, 15, 124, 35, 21, color, "", heavy, TextAnchor.MiddleRight);
-                var track = Box(panel, Center, 0, -20, 372, 12, Shade, false).rectTransform;
-                lag[i] = Bar(track, 372, 12, Gold);
-                hp[i] = Bar(track, 372, 12, color);
+                int side = i == 0 ? 1 : -1;
+                var color = i == 0 ? Mint : Coral;
+                var p = plates[i] = new Plate();
+                var root = Node(fight, i == 0 ? "Cupcake" : "Rival", new Vector2(i, 1), side * 279, -77, 504, 114);
+                Art(root, scroll, Center, side * 23, -9, 483, 121).rectTransform.localScale = new Vector3(side, 1, 1);
+                p.portrait = Portrait(root, side * -193, 0, 116, color);
+                p.name = Label(root, Center, side * -25, 15, 205, 42, 25, Paper, "", heavy,
+                    i == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
+                p.health = Label(root, Center, side * 127, 15, 117, 40, 21, color, "", heavy,
+                    i == 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+                var track = Art(root, null, Center, side * 29, -15, 313, 15, Shade).rectTransform;
+                p.lag = Bar(track, Gold, i == 1);
+                p.bar = Bar(track, color, i == 1);
+                Art(p.bar.rectTransform, null, Top, 0, -1.5f, 313, 3, Alpha(Paper, .54f));
+                for (int tick = 1; tick < 5; tick++)
+                    Art(track, null, Left, tick * 62.6f, 0, 2, 15, Alpha(Navy, .57f));
             }
-            status = Label(fight, Top, 0, -66, 480, 36, 23, Paper, "", heavy);
-            Shadow(status);
-            var danger = Box(fight, Top, 0, -142, 362, 54, Alpha(Navy, .94f)).rectTransform;
-            threat = Label(danger, Center, 0, 4, 340, 40, 22, Paper, "", heavy);
-            warning = Bar(Box(danger, Center, 0, -17, 316, 6, Shade, false).rectTransform, 316, 6, Coral);
-            count = Label(fight, new(0, .5f), 126, 72, 220, 60, 32, Paper, "", book);
-            Shadow(count);
-            for (int i = 0; i < 4; i++)
+            var round = Panel(fight, Top, 0, -52, 341, 56);
+            status = Label(round, Center, 0, 0, 306, 50, 24, Paper, "", book);
+            danger = Panel(fight, Top, 0, -120, 359, 66);
+            alert = Art(danger, Icon(3, 1), Center, -135, 3, 33, 33);
+            threat = Label(danger, Center, 15, 7, 274, 42, 22, Paper, "", heavy);
+            warning = Bar(Art(danger, null, Center, 0, -18, 289, 7, Shade).rectTransform, Coral);
+            stance = Panel(fight, NE, -265, -160, 243, 45);
+            Art(stance, Icon(4, 1), Center, -89, 0, 32, 32);
+            attitude = Label(stance, Center, 15, 0, 174, 39, 20, Gold, "", heavy);
+            combo = Panel(fight, NW, 152, -164, 213, 48);
+            Art(combo, sparkle, Center, -78, 0, 20, 28, Gold);
+            count = Label(combo, Center, 8, 0, 147, 45, 25, Paper, "", book);
+
+            for (int i = 0; i < skills.Length; i++)
             {
-                var holder = Box(fight, Bottom, (i - 1.5f) * 244, 77, 232, 85, Alpha(Navy, .95f)).rectTransform;
-                keys[i] = Box(holder, Left, 42, 4, 65, 34, Mint);
-                hotkeys[i] = Label(keys[i].rectTransform, Center, 0, 0, 65, 34, i < 2 ? 14 : 20, Navy, pc[i], heavy);
-                moves[i] = Label(holder, Center, 37, 4, 147, 45, 19, Paper, "", heavy);
-                charge[i] = Bar(Box(holder, Center, 0, -26, 198, 6, Shade, false).rectTransform, 198, 6, Mint);
+                var a = skills[i] = new Ability();
+                a.root = Node(fight, "Técnica", Bottom, (i - 1.5f) * 266, 72, 260, 100);
+                Art(a.root, tab, Center, 18, -11, 230, 121);
+                a.halo = Art(a.root, glow, Center, -85, 0, 150, 150);
+                Art(a.root, bezel, Center, -85, 0, 91, 91);
+                a.symbol = Art(a.root, Icon(3 + i), Center, -85, 0, 59, 59);
+                a.name = Label(a.root, Center, 35, 14, 151, 37, 21, Paper, "", heavy);
+                bool wide = i < 2;
+                a.key = Art(a.root, keycap, Center, wide ? -1 : -22, -17, wide ? 78 : 36, 30, Mint);
+                a.input = Label(a.key.rectTransform, Center, 0, 2, wide ? 78 : 36, 32, wide ? 16 : 20, Navy, pc[i], heavy);
+                var track = Art(a.root, null, Center, wide ? 77 : 55, -17, wide ? 62 : 104, 8, Shade);
+                a.charge = Bar(track.rectTransform, Mint);
+                if (i == 3)
+                    for (int j = 1; j < 6; j++) Art(track.rectTransform, null, Left, 104f * j / 6, 0, 2, 9, Navy);
             }
-            advice = Label(fight, Bottom, 0, 157, 1220, 48, 23, Paper, "", heavy);
-            Shadow(advice);
+            tip = Panel(fight, Bottom, 0, 154, 780, 45);
+            advice = Label(tip, Center, 0, 0, 1100, 44, 21, Paper, "", heavy);
             for (int i = 0; i < numbers.Length; i++)
             {
-                numbers[i] = Label(canvas, Center, 0, 0, 260, 90, 40, Gold, "", book);
+                numbers[i] = Label(fight, Center, 0, 0, 200, 90, 45, Gold, "", book);
                 Shadow(numbers[i]);
             }
-            pause = Box(canvas, Vector2.one, -58, -165, 55, 43, Alpha(Navy, .9f)).rectTransform;
+
+            pauseRing = Art(canvas, bezel, NE, -54, -65, 61, 61);
+            pause = pauseRing.rectTransform;
+            for (int i = -1; i <= 1; i += 2) Art(pause, null, Center, i * 5, 0, 6, 19, Paper);
+            reward = Node(canvas, "Aviso", Top, 0, -198, 470, 61);
+            rewardFade = reward.gameObject.AddComponent<CanvasGroup>();
+            Art(reward, hint, Center, 0, 0, 470, 72, Navy);
             for (int side = -1; side <= 1; side += 2)
-                Box(pause, Center, side * 5, 0, 5, 17, Paper, false);
-            award = Label(canvas, Top, 0, -212, 950, 65, 36, Gold, "", book);
-            Shadow(award);
+                Art(reward, sparkle, Center, side * 187, 0, 18, 27, Gold);
+            award = Label(reward, Center, 0, 1, 350, 58, 29, Gold, "", book);
+
             chat = Layer("Conversas");
-            var frame = Box(chat, Bottom, 0, 141, 1100, 213, Alpha(Navy, .97f)).rectTransform;
-            Box(frame, Top, 0, -2, 1050, 3, Gold, false);
-            portrait = Portrait(frame, Left, 114, 0, 158, 0);
-            speaker = Label(frame, Left, 224, 57, 740, 43, 29, Gold, "", book, TextAnchor.MiddleLeft);
-            words = Label(frame, Left, 224, -8, 820, 94, 26, Paper, "", body, TextAnchor.MiddleLeft);
+            var card = Art(chat, frame, Bottom, 0, 145, 1118, 225).rectTransform;
+            Art(card, Cut(704, 256, 320, 192), Center, -435, -48, 184, 110);
+            portrait = Portrait(card, -426, 0, 193, Gold);
+            speaker = Label(card, Center, 102, 61, 810, 48, 30, Gold, "", book, TextAnchor.MiddleLeft);
+            words = Label(card, Center, 102, -5, 810, 98, 25, Paper, "", body, TextAnchor.MiddleLeft);
             words.horizontalOverflow = HorizontalWrapMode.Wrap;
-            Label(frame, Center, 420, -78, 210, 32, 17, Mint, "E   Continuar   ›", heavy);
+            Art(card, divider, Center, 8, -75, 623, 24);
+            advance = Label(card, Center, 407, -73, 185, 37, 19, Mint, "", heavy);
+            Art(card, sparkle, Center, 507, -74, 17, 23, Mint);
             ending = Layer("Partida");
             horizon = Painting(ending, "Horizon");
-            Box(ending, Top, 0, 0, 6000, 187, Navy, false);
-            Box(ending, Bottom, 0, 0, 6000, 218, Navy, false);
-            closing = Label(ending, Bottom, 0, 56, 1400, 60, 30, Paper, "", book);
+            foreach (var edge in new[] { Top, Bottom })
+            {
+                var band = Art(ending, null, edge, 0, 0, 0, 206, Navy).rectTransform;
+                StretchWidth(band);
+                var rim = Art(band, null, edge == Bottom ? Top : Bottom, 0, 0, 0, 3, Gold).rectTransform;
+                StretchWidth(rim);
+            }
+            Art(ending, flourish, Top, 0, -52, 398, 56);
+            closing = Label(ending, Bottom, 0, 53, 1250, 80, 33, Paper, "", book);
 
             title = Layer("Capa");
-            Painting(title, "Harbor");
-            var gradient = Node(title, "Sombra do telhado", Left, 440, 0, 880, 4000).gameObject.AddComponent<RawImage>();
-            var fade = new Texture2D(128, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int i = 0; i < 128; i++) fade.SetPixel(i, 0, Alpha(Navy, .56f * (1 - Mathf.SmoothStep(0, 1, (i - 50) / 78f))));
-            fade.Apply(false, true);
-            gradient.texture = fade;
-            var mast = Node(title, "Título", Left, 367, 0, 608, 740);
-            Shadow(Label(mast, Center, 0, 245, 590, 50, 22, Gold, "O   T O R N E I O   D A S   N O V E   V I D A S", heavy));
-            Shadow(Label(mast, Center, 0, 155, 645, 183, 116, Paper, "Cupcake", book));
-            Rule(mast, 65);
-            sheet = Layer("Véu");
-            Box(sheet, Center, 0, 0, 6200, 6200, Alpha(Navy, .73f), false);
-            menu = Node(canvas, "Menu", Center, 0, 0, 720, 760);
-            menuAccent = Box(menu, Center, 0, 0, 723, 710, Alpha(Navy, .94f));
-            heading = Label(menu, Center, 0, 268, 690, 81, 47, Paper, "", book);
-            sub = Label(menu, Center, 0, 184, 660, 113, 23, Gold, "", heavy);
-            sub.horizontalOverflow = HorizontalWrapMode.Wrap;
-            for (int i = 0; i < choices.Length; i++)
+            harbor = Painting(title, "Harbor");
+            harbor.rectTransform.pivot = new Vector2(.59f, .8f);
+            var shade = Node(title, "Sombra do telhado", Left, 453, 0, 906, 0);
+            shade.anchorMin = Vector2.zero;
+            shade.anchorMax = Vector2.up;
+            var gradient = shade.gameObject.AddComponent<RawImage>();
+            gradient.raycastTarget = false;
+            var tint = new Texture2D(128, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int i = 0; i < 128; i++)
+                tint.SetPixel(i, 0, Alpha(Navy, .64f * (1 - Mathf.SmoothStep(0, 1, (i - 49) / 79f))));
+            tint.Apply(false, true);
+            gradient.texture = tint;
+            mast = Node(title, "Título", Left, 352, 0, 638, 760);
+            Art(mast, Cut(0, 512, 1280, 512), Center, 0, 189, 569, 227);
+            Shadow(Label(mast, Center, 0, 329, 620, 48, 21, Gold, "O   T O R N E I O   D A S   N O V E   V I D A S", heavy));
+            Art(mast, flourish, Center, 0, 54, 376, 53);
+            for (int i = 0; i < stars.Length; i++)
             {
-                choices[i] = Box(menu, Center, 0, 0, 410, 58, Shade);
-                labels[i] = Label(choices[i].rectTransform, Center, 0, 0, 405, 56, 24, Paper, "", heavy);
+                var star = Art(title, sparkle, new Vector2(.38f + .079f * i, .19f + (i * .34f % .69f)), 0, 0, 13, 22, Paper);
+                stars[i] = star.rectTransform;
             }
-            help = Label(menu, Center, 0, -307, 680, 60, 18, Paper, "", body);
+            sheet = Layer("Véu");
+            var veil = Art(sheet, null, Center, 0, 0, 0, 0, Alpha(Navy, .66f)).rectTransform;
+            veil.anchorMin = Vector2.zero;
+            veil.anchorMax = Vector2.one;
+            menu = Node(canvas, "Menu", Center, 0, 0, 820, 710);
+            menuFade = menu.gameObject.AddComponent<CanvasGroup>();
+            plaque = Art(menu, frame, Center, 0, 0, 816, 710).rectTransform;
+            Art(plaque, flourish, Top, 0, -36, 340, 46);
+            heading = Label(plaque, Top, 0, -91, 724, 71, 46, Paper, "", book);
+            sub = Label(plaque, Top, 0, -175, 714, 114, 23, Gold, "", body);
+            sub.horizontalOverflow = HorizontalWrapMode.Wrap;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = rows[i] = new Row();
+                row.hit = Node(menu, "Escolha", Center, 0, 0, 485, 65);
+                row.ribbon = Art(row.hit, idle, Center, 0, 0, 490, 72);
+                row.label = Label(row.ribbon.rectTransform, Center, 0, 1, 334, 54, 24, Paper, "", heavy);
+            }
+            help = Label(menu, Center, 0, -302, 714, 68, 19, Paper, "", body);
             help.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Shadow(help);
+            curtain = Art(canvas, null, Center, 0, 0, 0, 0, Navy);
+            curtain.rectTransform.anchorMin = Vector2.zero;
+            curtain.rectTransform.anchorMax = Vector2.one;
             Display(false, false, false, false);
         }
 
-        static RawImage Painting(RectTransform parent, string name)
-        {
-            var cover = Node(parent, name, Center, 0, 0, 1440, 810);
-            var image = cover.gameObject.AddComponent<RawImage>();
-            image.texture = Resources.Load<Texture2D>(name);
-            var aspect = cover.gameObject.AddComponent<AspectRatioFitter>();
-            aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            aspect.aspectRatio = (float)image.texture.width / image.texture.height;
-            return image;
-        }
-
-        static RectTransform Node(Transform parent, string name, Vector2 anchor, float x, float y, float w, float h)
+        static RectTransform Node(Transform parent, string name, Vector2 anchor, float x, float y, float width, float height)
         {
             var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
             rect.SetParent(parent, false);
             rect.anchorMin = rect.anchorMax = anchor;
-            rect.sizeDelta = new Vector2(w, h);
+            rect.sizeDelta = new Vector2(width, height);
             rect.anchoredPosition = new Vector2(x, y);
             return rect;
         }
@@ -177,41 +285,57 @@ namespace Mare
             return layer;
         }
 
-        static Sprite Round(int radius)
+        static void StretchWidth(RectTransform rect)
         {
-            const int side = 128;
-            var tex = new Texture2D(side, side, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < side; y++)
-                for (int x = 0; x < side; x++)
-                {
-                    var delta = new Vector2(Mathf.Max(0, Mathf.Abs(x - 63.5f) - 63 + radius), Mathf.Max(0, Mathf.Abs(y - 63.5f) - 63 + radius));
-                    tex.SetPixel(x, y, Alpha(Color.white, Mathf.Clamp01(radius + .5f - delta.magnitude)));
-                }
-            tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, side, side), Center, 100, 0, SpriteMeshType.FullRect, new Vector4(20, 20, 20, 20));
+            rect.anchorMin = new Vector2(0, rect.anchorMin.y);
+            rect.anchorMax = new Vector2(1, rect.anchorMax.y);
         }
 
-        Image Box(Transform parent, Vector2 anchor, float x, float y, float w, float h, Color color, bool round = true)
+        static RawImage Painting(RectTransform parent, string name)
         {
-            var box = Node(parent, "Fundo", anchor, x, y, w, h).gameObject.AddComponent<Image>();
-            if (round) { box.sprite = pill; box.type = Image.Type.Sliced; }
-            box.color = color;
-            box.raycastTarget = false;
-            return box;
+            var cover = Node(parent, name, Center, 0, 0, 1440, 810);
+            var image = cover.gameObject.AddComponent<RawImage>();
+            image.texture = Resources.Load<Texture2D>(name);
+            image.raycastTarget = false;
+            var aspect = cover.gameObject.AddComponent<AspectRatioFitter>();
+            aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            aspect.aspectRatio = (float)image.texture.width / image.texture.height;
+            return image;
         }
 
-        Image Bar(Transform track, float width, float height, Color color)
+        static Image Art(Transform parent, Sprite sprite, Vector2 anchor, float x, float y, float w, float h, Color? tint = null)
         {
-            var bar = Box(track, Left, 0, 0, width, height, color, false);
-            bar.rectTransform.pivot = Left;
+            var image = Node(parent, "Detalhe", anchor, x, y, w, h).gameObject.AddComponent<Image>();
+            image.sprite = sprite;
+            if (sprite != null && sprite.border.x > 0) image.type = Image.Type.Sliced;
+            if (tint.HasValue) image.color = tint.Value;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        RectTransform Panel(Transform parent, Vector2 anchor, float x, float y, float w, float h)
+        {
+            var rect = Art(parent, chip, anchor, x, y, w, h, Alpha(Gold, .79f)).rectTransform;
+            var inner = Art(rect, chip, Center, 0, 0, -3, -3, Navy).rectTransform;
+            inner.anchorMin = Vector2.zero;
+            inner.anchorMax = Vector2.one;
+            return rect;
+        }
+
+        static Image Bar(RectTransform track, Color color, bool reverse = false)
+        {
+            Vector2 origin = reverse ? new(1, .5f) : Left;
+            var bar = Art(track, null, origin, 0, 0, track.sizeDelta.x, track.sizeDelta.y, color);
+            bar.rectTransform.pivot = origin;
             return bar;
         }
 
-        static void Fill(Image bar, float value) => bar.rectTransform.localScale = new Vector3(Mathf.Clamp01(value), 1, 1);
+        static void Fill(Image bar, float value) =>
+            bar.rectTransform.localScale = new Vector3(Mathf.Clamp01(value), 1, 1);
 
-        static Text Label(Transform parent, Vector2 anchor, float x, float y, float width, float height, int px, Color color, string copy, Font font, TextAnchor align = TextAnchor.MiddleCenter)
+        static Text Label(Transform parent, Vector2 anchor, float x, float y, float width, float height, int px,
+            Color color, string copy, Font font, TextAnchor align = TextAnchor.MiddleCenter)
         {
-            if (align == TextAnchor.MiddleLeft) x += width * .5f;
             var text = Node(parent, "Texto", anchor, x, y, width, height).gameObject.AddComponent<Text>();
             text.font = font;
             text.fontSize = px;
@@ -224,40 +348,45 @@ namespace Mare
             return text;
         }
 
+        static void Fit(Text text, string copy)
+        {
+            if (text.text == copy) return;
+            text.text = copy;
+            float ratio = Mathf.Min(1, text.rectTransform.sizeDelta.x / Mathf.Max(1, text.preferredWidth));
+            text.rectTransform.localScale = Vector3.one * ratio;
+        }
+
         static void Shadow(Graphic graphic)
         {
             var shadow = graphic.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = Alpha(Navy, .93f);
+            shadow.effectColor = Alpha(Navy, .95f);
             shadow.effectDistance = new Vector2(1, -3);
         }
 
-        RawImage Portrait(Transform parent, Vector2 anchor, float x, float y, float size, int which)
+        RawImage Portrait(RectTransform parent, float x, float y, float size, Color rimColor)
         {
-            var rim = Box(parent, anchor, x, y, size + 10, size + 10, Gold, false);
-            rim.sprite = disc;
-            var mask = Box(rim.rectTransform, Center, 0, 0, size, size, Paper, false);
-            mask.sprite = disc;
+            var rim = Art(parent, bezel, Center, x, y, size, size).rectTransform;
+            Art(rim, disk, Center, 0, 0, size * .84f, size * .84f, rimColor);
+            var mask = Art(rim, disk, Center, 0, 0, size * .79f, size * .79f);
             mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            var raw = Node(mask.rectTransform, "Retrato", Center, 0, 0, size, size).gameObject.AddComponent<RawImage>();
-            raw.texture = faces;
-            raw.uvRect = Face(which);
+            var raw = Node(mask.rectTransform, "Retrato", Center, 0, 0, size * .79f, size * .79f).gameObject.AddComponent<RawImage>();
+            raw.raycastTarget = false;
             return raw;
         }
 
-        static Rect Face(int i) => new(i % 2 * .5f, i < 2 ? .5f : 0, .5f, .5f);
-
-        void Rule(RectTransform parent, float y)
+        void Face(RawImage image, int index)
         {
-            for (int i = -1; i <= 1; i += 2)
-                Box(parent, Center, 139 * i, y, 222, 2, Gold, false);
-            Box(parent, Center, 0, y, 16, 16, Gold, false).rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            int n = index < 4 ? 2 : 3;
+            int slot = n == 2 ? index : index - 4;
+            image.texture = n == 2 ? faces : neighbors;
+            image.uvRect = new Rect((slot % n + .02f) / n, 1 - (slot / n + .98f) / n, .96f / n, .96f / n);
         }
 
-        public void Display(bool explore, bool fightOn, bool talking, bool atSea)
+        public void Display(bool explore, bool fightOn, bool talking, bool atSea, bool transition = true)
         {
             field.gameObject.SetActive(explore);
             pause.gameObject.SetActive(explore || fightOn);
-            pause.anchoredPosition = new Vector2(-58, explore ? -128 : -165);
+            pause.anchoredPosition = new Vector2(-54, explore ? -65 : -161);
             fight.gameObject.SetActive(fightOn);
             chat.gameObject.SetActive(talking);
             ending.gameObject.SetActive(atSea);
@@ -265,40 +394,71 @@ namespace Mare
             menu.gameObject.SetActive(false);
             sheet.gameObject.SetActive(false);
             notice = 0;
-            award.text = "";
+            reward.gameObject.SetActive(false);
             foreach (var n in numbers) n.text = "";
             System.Array.Clear(age, 0, age.Length);
+            fade = transition ? .22f : 0;
+            curtain.enabled = transition;
+            curtain.color = Alpha(Navy, .8f);
         }
 
         public void Menu(string name, string copy, string tip, string[] items, bool isTitle = false, int initial = 0)
         {
-            title.gameObject.SetActive(isTitle);
+            bool same = menu.gameObject.activeSelf && heading.text == name;
+            bool backdrop = isTitle || title.gameObject.activeSelf || name == "Arena livre";
+            title.gameObject.SetActive(backdrop);
+            mast.gameObject.SetActive(isTitle);
+            field.gameObject.SetActive(false);
+            pause.gameObject.SetActive(false);
+            fight.gameObject.SetActive(false);
+            reward.gameObject.SetActive(false);
             sheet.gameObject.SetActive(!isTitle);
             menu.gameObject.SetActive(true);
             menu.anchorMin = menu.anchorMax = isTitle ? Left : Center;
-            menu.anchoredPosition = isTitle ? new Vector2(367, 0) : Vector2.zero;
-            menuAccent.enabled = !isTitle;
-            heading.text = name; sub.text = copy; help.text = tip;
+            menu.anchoredPosition = isTitle ? new Vector2(352, 0) : Vector2.zero;
+            menu.sizeDelta = new Vector2(isTitle ? 680 : 820, 710);
+            plaque.gameObject.SetActive(!isTitle);
+            Fit(heading, name);
+            sub.text = copy;
+            keyboardHint = tip;
+            padHint = isTitle ? "Analógico    Escolher          A    Confirmar" :
+                tip.StartsWith("W / S", System.StringComparison.Ordinal) ? "Analógico    Escolher          A    Confirmar          Start    Voltar" : tip;
+            help.text = Controls.UsingPad ? padHint : keyboardHint;
             size = items.Length;
             selected = initial;
-            for (int i = 0; i < choices.Length; i++)
+            float half = 218 + (size - 1) * 34;
+            plaque.sizeDelta = new Vector2(816, 2 * half);
+            help.rectTransform.sizeDelta = new Vector2(isTitle ? 650 : 714, 68);
+            help.rectTransform.anchoredPosition = new Vector2(0, isTitle ? -333 : 60 - half);
+            for (int i = 0; i < rows.Length; i++)
             {
-                choices[i].gameObject.SetActive(i < size);
+                var row = rows[i];
+                row.hit.gameObject.SetActive(i < size);
                 if (i >= size) continue;
-                choices[i].rectTransform.anchoredPosition = new Vector2(0, (isTitle ? 1 : 88) - i * 71);
-                labels[i].text = items[i];
+                float y = isTitle ? -26 - i * 72 : half - 264 - i * 68;
+                row.hit.anchoredPosition = new Vector2(0, y);
+                row.hit.sizeDelta = new Vector2(isTitle ? 432 : 492, 65);
+                row.ribbon.rectTransform.sizeDelta = new Vector2(isTitle ? 446 : 507, 72);
+                Fit(row.label, items[i]);
+                row.focus = i == initial ? 1 : 0;
             }
-            Highlight();
+            if (!same) opening = .2f;
+            Highlight(0);
         }
 
-        void Highlight()
+        void Highlight(float dt)
         {
+            float t = opening / .2f;
+            menuFade.alpha = 1 - .36f * t;
+            menu.localScale = Vector3.one * (1 - .027f * t * t);
             for (int i = 0; i < size; i++)
             {
+                var row = rows[i];
                 bool active = i == selected;
-                choices[i].color = active ? Gold : Alpha(Shade, .95f);
-                labels[i].color = active ? Navy : Paper;
-                choices[i].rectTransform.localScale = Vector3.one * (active ? 1.04f : 1);
+                row.focus = Mathf.MoveTowards(row.focus, active ? 1 : 0, dt * 9);
+                row.ribbon.sprite = active ? sel : idle;
+                row.label.color = active ? Navy : Paper;
+                row.ribbon.rectTransform.localScale = Vector3.one * (.955f + row.focus * .063f);
             }
         }
 
@@ -312,12 +472,13 @@ namespace Mare
                 mouse = c.pointer;
                 for (int i = 0; i < size; i++)
                 {
-                    if (!RectTransformUtility.RectangleContainsScreenPoint(choices[i].rectTransform, mouse)) continue;
+                    if (!RectTransformUtility.RectangleContainsScreenPoint(rows[i].hit, mouse)) continue;
                     selected = i;
                     clicked = c.click;
+                    break;
                 }
             }
-            Highlight();
+            Highlight(0);
             return c.use || clicked ? selected : -1;
         }
 
@@ -325,11 +486,32 @@ namespace Mare
         {
             speaker.text = who;
             words.text = line;
-            portrait.uvRect = Face(face);
+            Face(portrait, face);
+            speaking = .16f;
         }
 
-        public bool PausePressed(Controls input) => input.click &&
-            RectTransformUtility.RectangleContainsScreenPoint(pause, input.pointer);
+        public bool PausePressed(Controls input)
+        {
+            bool hover = RectTransformUtility.RectangleContainsScreenPoint(pause, input.pointer);
+            pauseRing.color = hover ? Gold : Color.white;
+            return input.click && hover;
+        }
+
+        public void ResolveClick(ref Controls input)
+        {
+            if (!input.click) return;
+            if (prompt.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(prompt, input.pointer)) input.use = true;
+            if (!fight.gameObject.activeSelf) return;
+            for (int i = 0; i < skills.Length; i++)
+            {
+                var row = skills[i].root;
+                if (!row.gameObject.activeSelf || !RectTransformUtility.RectangleContainsScreenPoint(row, input.pointer)) continue;
+                input.thrust = i == 2;
+                input.dodge |= i == 1;
+                input.spin |= i == 3;
+                break;
+            }
+        }
 
         public void Sail(string text, float time)
         {
@@ -339,95 +521,246 @@ namespace Mare
 
         public void World(Camera cam, Vector3 goal, string hint, string near, string district, int coins, int pages, float dt)
         {
-            objective.text = hint;
-            prompt.transform.parent.gameObject.SetActive(near != "");
-            exploreKeys.text = Controls.UsingPad ? "Analógico   Mover       RB   Saltar       B   Esquivar       A   Conversar       Start   Pausa" :
-                "WASD   Mover       F   Saltar       Espaço   Esquivar       E   Conversar       Esc   Pausa";
-            prompt.text = (Controls.UsingPad ? "A    " : "E    ") + near;
-            details.text = $"{coins}  coroas     {pages}/5  mapas";
-            if (areaName != district) { areaName = district; areaClock = 2; }
-            areaClock -= dt;
-            location.text = areaClock > 0 ? district : "";
+            Fit(objective, hint);
+            bool gamepad = Controls.UsingPad;
+            prompt.gameObject.SetActive(near != "");
+            use.text = gamepad ? "A" : "E";
+            if (near != "" && action.text != near)
+            {
+                Fit(action, near);
+                float line = Mathf.Min(action.preferredWidth, action.rectTransform.sizeDelta.x);
+                prompt.sizeDelta = new Vector2(Mathf.Max(327, (line + 78) * 1.52f), 64);
+                ((RectTransform)use.transform.parent).anchoredPosition = new Vector2(-line * .5f - 6, 0);
+            }
+            exploreKeys.text = gamepad ?
+                "<color=#FFC369>Analógico</color>  Mover      <color=#FFC369>RB</color>  Saltar      <color=#FFC369>B</color>  Esquivar      <color=#FFC369>A</color>  Conversar      <color=#FFC369>Start</color>  Pausa" :
+                "<color=#FFC369>WASD</color>  Mover      <color=#FFC369>F</color>  Saltar      <color=#FFC369>Espaço</color>  Esquivar      <color=#FFC369>E</color>  Conversar      <color=#FFC369>Esc</color>  Pausa";
+            if (coins != lastMoney) { lastMoney = coins; money.text = coins.ToString(); }
+            if (pages != lastMaps)
+            {
+                if (lastMaps >= 0) lootPulse = .37f;
+                lastMaps = pages;
+                maps.text = $"{pages}/5";
+            }
+            lootPulse = Mathf.Max(0, lootPulse - dt);
+            maps.rectTransform.localScale = Vector3.one * (1 + .21f * Mathf.Sin(lootPulse * 8.49f));
+            maps.color = pages == 5 ? Gold : Paper;
+            if (areaName != district)
+            {
+                areaName = district;
+                Fit(location, district);
+                areaClock = 2.3f;
+            }
+            areaClock = Mathf.Max(0, areaClock - dt);
+            districtFade.alpha = Mathf.Clamp01(areaClock * 2.5f);
+            districtName.anchoredPosition = new Vector2(0, -67 + 11 * Mathf.Max(0, areaClock - 1.8f));
             var p = cam.WorldToViewportPoint(goal + Vector3.up * 2.48f);
-            var mark = arrow.rectTransform;
-            mark.anchorMin = mark.anchorMax = new Vector2(Mathf.Clamp(p.x, .042f, .958f), Mathf.Clamp(p.y, .28f, .79f));
-            mark.anchoredPosition = Vector2.up * (6 * Mathf.Sin(Time.unscaledTime * 4));
+            destination.anchorMin = destination.anchorMax = new Vector2(Mathf.Clamp(p.x, .04f, .96f), Mathf.Clamp(p.y, .26f, .77f));
+            destination.anchoredPosition = Vector2.up * (5 * Mathf.Sin(clock * 4));
+            compass.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(.5f - p.x, p.y - .5f) * Mathf.Rad2Deg);
         }
 
         public void Battle(Duel d, int round, string opponent, string match, float dt)
         {
-            status.text = match;
-            names[0].text = "Cupcake"; names[1].text = opponent;
+            bool lesson = round < 0;
+            bool gamepad = Controls.UsingPad;
+            bool end = d.Won || d.Lost;
+            if (duel != d)
+            {
+                duel = d;
+                Fit(status, match);
+                Fit(plates[0].name, "Cupcake");
+                Fit(plates[1].name, opponent);
+                Face(plates[0].portrait, 10);
+                Face(plates[1].portrait, round switch { 1 => 4, 2 => 5, 3 => 2, _ => 1 });
+                foreach (var p in plates) { p.hp = -1; p.flash = 0; }
+                for (int i = 0; i < skills.Length; i++)
+                {
+                    var slot = skills[i];
+                    slot.root.gameObject.SetActive(!lesson || i == 1);
+                    slot.available = true;
+                    slot.pulse = 0;
+                }
+                streak = 0;
+                streakPulse = 0;
+            }
             for (int i = 0; i < 2; i++)
             {
                 var actor = i == 0 ? d.Hero : d.Rival;
-                if (i == 1 && round < 0) health[i].text = "Treino";
-                else health[i].text = $"{actor.Hp} / {actor.MaxHp}";
+                var p = plates[i];
                 float ratio = (float)actor.Hp / actor.MaxHp;
-                Fill(hp[i], ratio);
-                Fill(lag[i], Mathf.MoveTowards(Mathf.Max(ratio, lag[i].rectTransform.localScale.x), ratio, dt * .56f));
+                if (actor.Hp != p.hp)
+                {
+                    if (p.hp < 0) Fill(p.lag, ratio);
+                    if (p.hp > actor.Hp) p.flash = .24f;
+                    p.hp = actor.Hp;
+                    Fit(p.health, i == 1 && lesson ? "Treino" : $"{actor.Hp} / {actor.MaxHp}");
+                    Fill(p.bar, ratio);
+                }
+                p.flash = Mathf.Max(0, p.flash - dt);
+                p.bar.color = Color.Lerp(i == 0 ? Mint : Coral, Paper, p.flash * 4);
+                if (p.flash <= .14f) Fill(p.lag, Mathf.MoveTowards(p.lag.rectTransform.localScale.x, ratio, dt * .96f));
+                p.portrait.rectTransform.localScale = Vector3.one * (1 + .49f * p.flash);
             }
-            threat.transform.parent.gameObject.SetActive(d.Warning);
-            threat.text = d.Threat;
-            Fill(warning, d.WarningProgress);
-            warning.color = d.PerfectWindow ? Gold : Coral;
-            count.text = d.Combo >= 2 ? $"{d.Combo} golpes" : "";
-            bool evade = round < 0;
-            var bindings = Controls.UsingPad ? pad : pc;
-            for (int i = 0; i < 4; i++)
+
+            bool flank = d.Exposed && round > 0;
+            bool dodge = d.PerfectWindow && d.Threatened && d.DodgeReady >= 1;
+            bool chain = d.CanChain && d.Art1Ready >= 1;
+            bool counter = d.CounterLeft > 0;
+            danger.gameObject.SetActive(d.Warning && !end);
+            if (d.Warning)
             {
-                bool show = !evade || i == 1;
-                var r = (RectTransform)keys[i].transform.parent;
-                r.gameObject.SetActive(show);
-                if (!show) continue;
-                hotkeys[i].text = bindings[i];
-                r.anchoredPosition = new Vector2(evade ? 0 : (i - 1.5f) * 244, 77);
-                float value = i switch { 0 => d.AutoReady, 1 => d.DodgeReady, 2 => d.Art1Ready, _ => d.Art2Ready };
-                Color tint = (i == 2 && (d.CounterLeft > 0 || d.CanChain)) || i == 3 ? Gold : Mint;
-                keys[i].color = value >= 1 ? tint : new Color(.53f, .58f, .65f);
-                moves[i].text = i switch { 0 => "Espada", 1 => "Esquiva", 2 => d.Art1Name, _ => d.Art2Name };
-                charge[i].color = tint;
-                Fill(charge[i], value);
+                alert.color = warning.color = dodge ? Gold : d.Threatened ? Coral : Mint;
+                threat.color = dodge ? Gold : Paper;
+                Fit(threat, dodge ? gamepad ? "B    Esquive!" : "ESPAÇO    Esquive!" : d.Threat);
+                Fill(warning, d.WarningProgress);
+                danger.localScale = Vector3.one * (dodge ? 1.055f : 1);
             }
-            if (evade) advice.text = d.PerfectWindow ? $"Agora!   {bindings[1]}" : $"Fique perto. Quando o aviso ficar dourado, aperte {bindings[1]}.";
-            else if (d.CounterLeft > 0) advice.text = bindings[2] + "    Contra-ataque!";
-            else if (d.Art2Ready >= 1) advice.text = bindings[3] + "    Giro de Maré carregado";
-            else if (d.CanChain && d.Art1Ready >= 1) advice.text = bindings[2] + "    Emendar estocada";
-            else if (round == 0) advice.text = $"Aproxime-se para atacar. Use {bindings[2]} logo após o corte para emendar a estocada.";
-            else advice.text = "";
+            stance.gameObject.SetActive((flank || d.Guarded) && !end);
+            attitude.text = flank ? "Flanco aberto" : "Em guarda";
+            attitude.color = flank ? Mint : Gold;
+            combo.gameObject.SetActive(d.Combo >= 2);
+            if (streak != d.Combo)
+            {
+                streak = d.Combo;
+                if (streak >= 2) { count.text = $"{streak} golpes"; streakPulse = .23f; }
+            }
+            streakPulse = Mathf.Max(0, streakPulse - dt);
+            combo.localScale = Vector3.one * (1 + streakPulse * .53f);
+
+            var bindings = gamepad ? pad : pc;
+            for (int i = 0; i < skills.Length; i++)
+            {
+                if (lesson && i != 1) continue;
+                var slot = skills[i];
+                slot.input.text = bindings[i];
+                string label = i switch { 0 => "Espada", 1 => "Esquiva", 2 => d.Art1Name, _ => d.Art2Name };
+                Fit(slot.name, label);
+                float value = i switch { 0 => d.AutoReady, 1 => d.DodgeReady, 2 => d.Art1Ready, _ => d.Art2Ready };
+                bool ready = value >= 1 && (i != 0 || d.InRange);
+                bool lit = i switch { 1 => dodge, 2 => chain || counter, 3 => ready, _ => false };
+                Color color = lit || i == 3 ? Gold : Mint;
+                if (!slot.available && ready) slot.pulse = .27f;
+                slot.available = ready;
+                slot.pulse = Mathf.Max(0, slot.pulse - dt);
+                slot.halo.color = Alpha(Color.white, lit ? .93f : slot.pulse * 3);
+                slot.name.color = lit ? Gold : Paper;
+                slot.symbol.color = ready || lit ? Color.white : Alpha(Paper, .6f);
+                slot.key.color = ready ? color : Color.Lerp(Shade, Paper, .54f);
+                slot.charge.color = color;
+                Fill(slot.charge, i == 2 && chain && !counter ? d.ChainFraction : value);
+                slot.root.anchoredPosition = new Vector2(lesson ? 0 : (i - 1.5f) * 266, lit ? 78 : 72);
+                slot.symbol.rectTransform.localScale = Vector3.one * (1 + slot.pulse * .39f + (lit ? .05f * Mathf.Sin(20 * clock) : 0));
+            }
+
+            string message;
+            if (end || dodge) message = "";
+            else if (lesson) message = gamepad ? "Fique perto. Aperte B quando o aviso ficar dourado." :
+                "Fique perto. Aperte Espaço quando o aviso ficar dourado.";
+            else if (counter) message = gamepad ? "X    Contra-ataque!" : "J    Contra-ataque!";
+            else if (chain) message = gamepad ? "X    Emendar estocada" : "J    Emendar estocada";
+            else if (d.NeedsTechnique)
+            {
+                if (!d.InRange) message = "Aproxime-se de Bruma e acerte uma técnica.";
+                else if (d.Art1Ready >= 1 && d.Art2Ready >= 1) message = gamepad ? "Acerte Bruma com X ou Y para vencer." :
+                    "Acerte Bruma com J ou K para vencer.";
+                else if (d.Art2Ready >= 1) message = gamepad ? "Acerte Bruma com o Giro de Maré. Aperte Y." :
+                    "Acerte Bruma com o Giro de Maré. Aperte K.";
+                else if (d.Art1Ready >= 1) message = gamepad ? "Acerte a Estocada para vencer. Aperte X após um corte." :
+                    "Acerte a Estocada para vencer. Aperte J após um corte.";
+                else message = "Aguarde a Estocada recarregar.";
+            }
+            else if (flank && d.Art1Ready >= 1) message = gamepad ? "X    Atacar pelo flanco" : "J    Atacar pelo flanco";
+            else if (d.Art2Ready >= 1) message = gamepad ? "Y    Giro de Maré carregado" : "K    Giro de Maré carregado";
+            else if (round == 0) message = !d.InRange ? "Aproxime-se para atacar com a espada." :
+                gamepad ? "Aperte X logo após o corte para emendar a estocada." : "Aperte J logo após o corte para emendar a estocada.";
+            else message = "";
+            tip.gameObject.SetActive(message != "");
+            if (advice.text != message)
+            {
+                advice.text = message;
+                advice.color = counter || chain || flank || d.NeedsTechnique ? Gold : Paper;
+                tip.sizeDelta = new Vector2(advice.preferredWidth + 68, 45);
+            }
         }
 
         public void Notify(string text, Color color, float duration = 1.2f)
         {
-            award.text = text;
+            Fit(award, text);
             award.color = color;
             notice = duration;
+            noticeAge = 0;
+            reward.gameObject.SetActive(true);
+            rewardFade.alpha = 1;
         }
 
-        public void Number(Vector3 at, int damage, bool hurt)
+        public void Number(Vector3 at, int damage, bool hurt, float side)
         {
-            int i = last++ % age.Length;
-            marks[i] = at + Vector3.up * 1.75f;
+            int i = last;
+            last = (last + 1) % age.Length;
+            marks[i] = at + Vector3.up * 1.57f;
+            numberSide[i] = Mathf.Abs(side) > .24f ? Mathf.Sign(side) : hurt ? -1 : 1;
             age[i] = .76f;
             numbers[i].text = damage.ToString();
             numbers[i].color = hurt ? Coral : damage >= 15 ? Gold : Paper;
-            numbers[i].fontSize = damage >= 15 ? 56 : 39;
+            numbers[i].fontSize = damage >= 15 ? 56 : 41;
         }
 
         public void Tick(Camera cam, float dt)
         {
-            notice = Mathf.Max(0, notice - dt);
-            award.color = Alpha(award.color, Mathf.Clamp01(notice * 4));
-            award.rectTransform.localScale = Vector3.one * (1 + .08f * Mathf.Sin(notice * 12));
+            clock += dt;
+            if (fade > 0)
+            {
+                fade = Mathf.Max(0, fade - dt);
+                curtain.color = Alpha(Navy, .8f * Mathf.SmoothStep(0, 1, fade / .22f));
+                curtain.enabled = fade > 0;
+            }
+            if (menu.gameObject.activeSelf)
+            {
+                opening = Mathf.Max(0, opening - dt);
+                Highlight(dt);
+                help.text = Controls.UsingPad ? padHint : keyboardHint;
+                if (title.gameObject.activeSelf)
+                {
+                    harbor.rectTransform.localScale = Vector3.one * (1.014f + .01f * Mathf.Sin(.28f * clock));
+                    for (int i = 0; i < stars.Length; i++)
+                    {
+                        float t = (clock * .29f + i * .38f) % 1;
+                        stars[i].anchoredPosition = new Vector2(17 * Mathf.Sin(i + 5 * t), 66 * t);
+                        float light = Mathf.Max(0, Mathf.Sin(Mathf.PI * t));
+                        stars[i].localScale = Vector3.one * (.83f * light * light * light * light);
+                    }
+                }
+                return;
+            }
+            if (chat.gameObject.activeSelf)
+            {
+                speaking = Mathf.Max(0, speaking - dt);
+                portrait.rectTransform.localScale = Vector3.one * (1 + speaking * .6f);
+                advance.text = Controls.UsingPad ? "A    Continuar" : "E    Continuar";
+                advance.rectTransform.anchoredPosition = new Vector2(407 + 3 * Mathf.Sin(clock * 5), -73);
+            }
+            if (notice > 0)
+            {
+                notice = Mathf.Max(0, notice - dt);
+                noticeAge += dt;
+                rewardFade.alpha = Mathf.Clamp01(notice * 4);
+                reward.localScale = Vector3.one * (1 + .13f * Mathf.Sin(20 * noticeAge) * Mathf.Exp(-8 * noticeAge));
+                reward.anchoredPosition = new Vector2(0, (fight.gameObject.activeSelf ? -203 : -155) + 15 * (1 - rewardFade.alpha));
+                if (notice <= 0) reward.gameObject.SetActive(false);
+            }
             for (int i = 0; i < age.Length; i++)
             {
                 if (age[i] <= 0) continue;
                 age[i] -= dt;
                 var n = numbers[i];
                 var point = cam.WorldToViewportPoint(marks[i]);
-                n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(point.x, point.y);
-                n.rectTransform.anchoredPosition = new Vector2((i % 2 == 0 ? 1 : -1) * (64 - age[i] * 50), 79 - age[i] * 83);
+                n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(Mathf.Clamp(point.x, .16f, .84f), Mathf.Clamp(point.y, .32f, .64f));
+                float t = .76f - age[i];
+                n.rectTransform.anchoredPosition = new Vector2(numberSide[i] * (92 + 73 * t), 7 + 176 * t - 142 * t * t);
+                n.rectTransform.localScale = Vector3.one * (1 + .32f * Mathf.Exp(-t * 8));
                 n.color = Alpha(n.color, Mathf.Clamp01(age[i] * 4));
+                if (age[i] <= 0) n.text = "";
             }
         }
     }

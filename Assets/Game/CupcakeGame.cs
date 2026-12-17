@@ -17,8 +17,12 @@ namespace Mare
         Soundtrack sound;
         CombatInk ink;
         Camera cam;
-        float clock, seaTime, strength, camSpeed, pitchSpeed;
+        float clock, seaTime, camSpeed, pitchSpeed, size, headingSpeed;
+        readonly int harborTime = Shader.PropertyToID("_HarborTime");
+        readonly int duelLight = Shader.PropertyToID("_DuelCenter");
         Vector3 focus, velocity;
+        Vector3 embark;
+        float sideOfAction;
         int pages, line;
         bool free, shake, snap, quest;
         Line[] conversation;
@@ -31,6 +35,8 @@ namespace Mare
         void Awake()
         {
             cam = Camera.main;
+            cam.orthographic = false;
+            cam.fieldOfView = 21f;
             QualitySettings.vSyncCount = 1;
             Application.targetFrameRate = 120;
             shake = PlayerPrefs.GetInt("shake", 1) != 0;
@@ -97,7 +103,6 @@ namespace Mare
             int found = City.Move(c, hero, dt);
             if (found != 0) { pages |= found; Save(); }
             string near = Contact(Stage) < 0 && City.OnPier ? "Embarcar" : City.Near;
-            hud.World(cam, City.Goal(Stage), Mission(Stage), near, Place(City.Position.x), Money, City.Pages, dt);
             if (!c.use || near == "") return;
             quest = Contact(Stage) < 0 ? City.OnPier : City.Nearest == Contact(Stage);
             conversation = quest ? Talk(Stage) : Chatter(City.Nearest);
@@ -111,7 +116,7 @@ namespace Mare
         {
             Line part = conversation[line];
             hud.Talk(part.Who, part.Text, part.Face);
-            sound.Play("click", .66f);
+            sound.Play("click", .48f);
         }
 
         void AdvanceText(Controls c)
@@ -155,7 +160,8 @@ namespace Mare
             Mode = ScreenMode.Match;
             town.Boat.position = dock;
             City.Populate(round < 1 ? 2 : 1, round > 0);
-            Combat.Start(round);
+            Combat.Start(round, !free && round == 0);
+            sideOfAction = 0;
             hud.Display(false, true, false, false);
             snap = true;
         }
@@ -167,7 +173,14 @@ namespace Mare
             sound.Play(won ? "win" : "lose", .71f);
             string name = won ? "Vitória!" : "Queda na arena";
             string message;
-            if (!won) message = "Esquive no fim do aviso dourado. Use J logo depois da esquiva perfeita para contra-atacar.";
+            if (!won) message = Combat.Round switch
+            {
+                -1 => "Fique perto de Bruma, espere o dourado e esquive sem segurar a direção. Você só precisa conseguir uma vez.",
+                0 => "Ao acertar um corte, emende a Estocada antes que a janela de elo se feche.",
+                1 => "Lila sai de lado depois de atacar. Deixe que ela venha até você e use a Estocada para recuperar a distância.",
+                2 => "O giro de Balu atinge todos os lados. Espere o dourado para atravessar o golpe com a esquiva.",
+                _ => "Se Bento levantar a guarda, circule até o flanco dele. Aproveite o instante depois da estocada."
+            };
             else if (free) message = $"{Combat.Name} reconhece sua vitória.";
             else
             {
@@ -175,8 +188,8 @@ namespace Mare
                 {
                     Chapter.Blade => "Bruma entrega seu sabre de treino. Fale com ela para aprender os primeiros cortes.",
                     Chapter.Quarter => "Você aprendeu os cortes automáticos, a Estocada e o Giro de Maré. Bento espera na praça.",
-                    Chapter.Semi => "Lila entrega um laço de seda. Balu, o padeiro, é seu próximo adversário.",
-                    Chapter.Final => "A praça inteira canta seu nome. Só o capitão está entre você e o mar.",
+                    Chapter.Semi => "Lila pede uma revanche para depois da soneca. Balu, o padeiro, já está na praça.",
+                    Chapter.Final => "A praça inteira mia seu nome. Bento desce da tribuna e desembainha o sabre.",
                     _ => "Campeã das Nove Vidas! Você recebeu 900 coroas. Já pode comprar a Sardinha."
                 };
             }
@@ -196,6 +209,7 @@ namespace Mare
             Combat.End();
             Mode = ScreenMode.Ship;
             seaTime = 0;
+            embark = hero.Root.position;
             snap = true;
             town.Boat.position = dock;
             hud.Display(false, false, false, true);
@@ -206,18 +220,22 @@ namespace Mare
         void Departure(float dt, Controls c)
         {
             seaTime += dt;
-            float travel = Mathf.SmoothStep(0, 1, seaTime / 11);
+            float travel = Mathf.SmoothStep(0, 1, (seaTime - .83f) / 10.17f);
             town.Boat.position = dock + new Vector3(28 * travel, .057f * Mathf.Sin(clock * 2), travel * 2);
-            hero.Root.position = town.Boat.TransformPoint(1.14f, .69f, -.36f);
-            hero.Root.rotation = Quaternion.Euler(0, 115, 0);
-            hero.Pose(dt, Vector3.zero, false, "idle", 0, 0);
+            var landing = town.Boat.TransformPoint(1.14f, .69f, -.36f);
+            float jump = Mathf.Clamp01(seaTime / .83f);
+            if (seaTime <= dt) sound.Play("jump", .6f);
+            if (seaTime >= .83f && seaTime - dt < .83f) sound.Play("deck", .83f);
+            hero.Root.position = Vector3.Lerp(embark, landing, jump) + Vector3.up * (6.7f * jump * (1 - jump));
+            hero.Root.rotation = town.Boat.rotation * Quaternion.Euler(0, 90 + 25 * jump, 0);
+            hero.Pose(dt, Vector3.zero, false, jump < 1 ? "jump" : "idle", jump, 0);
             hud.Sail(seaTime < 3.5f ? "Terceira chaminé depois da peixaria." : seaTime < 7 ? "Foi um bom endereço." : "Agora, o mundo.", seaTime);
             if (seaTime < 11 && !(c.use && seaTime > 1.1f)) return;
             Stage = Chapter.Complete;
             Save();
             Mode = ScreenMode.Credits;
             hud.Menu("O primeiro horizonte", pages == 31 ? "Cupcake partiu com a carta náutica completa. Fim do capítulo I." : "A Sardinha deixa Porto Ronrom. Fim do capítulo I.",
-                "Cupcake     /     Beta", new[] { "Explorar antes da partida", "Arena livre", "Menu principal" });
+                "Cupcake     /     Beta", new[] { "Revisitar o porto", "Arena livre", "Menu principal" });
         }
 
         void Pause()
@@ -225,7 +243,7 @@ namespace Mare
             resume = Mode;
             Mode = ScreenMode.Pause;
             bool fighting = resume == ScreenMode.Match;
-            string guide = fighting ? "A espada ataca ao se aproximar. Espaço esquiva. J emenda a Estocada ou contra-ataca. K usa a carga do Giro de Maré." :
+            string guide = fighting ? "Perto do rival, os cortes são automáticos. Esquive no dourado e contra-ataque. Atacar pelo flanco aumenta o dano." :
                 "WASD move. F salta nos toldos. Espaço esquiva. E conversa. Procure os cinco pedaços de mapa pelos telhados e pelo cais.";
             hud.Menu("Pausa", guide, "Controle     •     Analógico para mover, A confirma, B esquiva, RB salta, X e Y usam técnicas.",
                 fighting ? new[] { "Retomar", "Reiniciar duelo", "Opções", free ? "Trocar adversário" : "Voltar à cidade", "Menu principal" } :
@@ -235,7 +253,7 @@ namespace Mare
         void ResumeGame()
         {
             Mode = resume;
-            hud.Display(Mode == ScreenMode.City, Mode == ScreenMode.Match, false, false);
+            hud.Display(Mode == ScreenMode.City, Mode == ScreenMode.Match, false, false, transition: false);
         }
 
         void Options(int choice = 0)
@@ -313,23 +331,27 @@ namespace Mare
 
         public void Advance(Controls c, float dt)
         {
-            sound.Mix(Mode == ScreenMode.Match || (Mode == ScreenMode.Pause && resume == ScreenMode.Match),
-                Mode is ScreenMode.Pause or ScreenMode.Options, dt);
+            bool paused = Mode is ScreenMode.Pause or ScreenMode.Options;
+            float distance = Mode is ScreenMode.Title or ScreenMode.Ship or ScreenMode.Credits ? 0 : Mathf.Max(0, 28 - City.Position.x);
+            sound.Mix(Mode == ScreenMode.Match || (paused && resume == ScreenMode.Match && Combat.Fight != null), paused, distance, dt);
             if (Mode is ScreenMode.City or ScreenMode.Match && (c.back || hud.PausePressed(c)))
             {
                 if (Mode == ScreenMode.Match && (Combat.Fight.Won || Combat.Fight.Lost)) Result();
                 else Pause();
                 return;
             }
+            hud.ResolveClick(ref c);
             clock += dt;
+            town.Boat.rotation = Quaternion.Euler(Mathf.Sin(clock * 1.73f) * 1.1f, 0, Mathf.Sin(clock * 1.29f) * 1.4f);
             switch (Mode)
             {
                 case ScreenMode.City: Explore(c, dt); break;
                 case ScreenMode.Talk:
-                    hero.Pose(dt, Vector3.zero, false, "idle", 0, 0);
+                    City.FacePartner(hero, dt);
                     AdvanceText(c);
                     break;
                 case ScreenMode.Match:
+                    c.move = RotateInput(c.move);
                     bool alreadyWon = Combat.Fight.Won;
                     Combat.Update(c, dt);
                     if (!free && !alreadyWon && Combat.Fight.Won)
@@ -340,64 +362,99 @@ namespace Mare
                     if (Combat.Over) Result();
                     break;
                 case ScreenMode.Ship: Departure(dt, c); break;
-                default: MenuInput(c); return;
+                default:
+                    MenuInput(c);
+                    hud.Tick(cam, dt);
+                    return;
             }
+            Shader.SetGlobalFloat(harborTime, clock);
+            Shader.SetGlobalVector(duelLight, Mode == ScreenMode.Match ? new Vector4(Combat.Center.x, 0, 0, 1) : Vector4.zero);
+            if (Mode != ScreenMode.Ship && Mode != ScreenMode.Credits)
+                town.Boat.position = dock + Vector3.up * (.04f * Mathf.Sin(clock * 1.74f));
             town.Animate(clock);
             if (Mode == ScreenMode.City || Mode == ScreenMode.Match || Mode == ScreenMode.Talk)
             {
                 City.Animate(dt, clock);
                 bool fighting = Mode == ScreenMode.Match;
-                ink.Draw(dt, hero.Root.position, fighting ? 0 : City.Floor, Combat.Fight, Combat.Center, fighting);
+                ink.Draw(dt, hero.Root.position, fighting ? 0 : City.Floor, Combat.Fight, Combat.Center, fighting, Mode == ScreenMode.Talk);
             }
             if (Mode is ScreenMode.City or ScreenMode.Talk or ScreenMode.Match or ScreenMode.Ship) Follow(dt);
+            if (Mode == ScreenMode.City)
+            {
+                string prompt = Contact(Stage) < 0 && City.OnPier ? "Embarcar" : City.Near;
+                hud.World(cam, City.Goal(Stage), Mission(Stage), prompt, Place(City.Position.x), Money, City.Pages, dt);
+            }
             hud.Tick(cam, dt);
+        }
+
+        Vector2 RotateInput(Vector2 move)
+        {
+            Vector2 right = cam.transform.right.Flat();
+            return right * move.x + Vector2.Perpendicular(right) * move.y;
         }
 
         void Follow(float dt)
         {
             bool fight = Mode == ScreenMode.Match;
             bool sailing = Mode == ScreenMode.Ship;
-            float angle = 24, zoom = 4.3f;
+            float angle = 22.5f, zoom = 4.32f, yaw = 0;
             Vector3 goal = hero.Root.position + Vector3.up * 1.65f;
             if (fight)
             {
-                angle = 25;
-                goal = Combat.Target + Vector3.up * 1.27f;
-                zoom = 3.42f + Mathf.Max(0, Combat.Distance - 2.55f) * .32f;
-                strength = Combat.Kick;
+                var separation = Combat.Fight.Rival.Position - Combat.Fight.Hero.Position;
+                var axis = separation.normalized;
+                float depth = Mathf.Abs(axis.y);
+                if (depth < .55f) sideOfAction = 0;
+                if (depth > .73f && sideOfAction == 0) sideOfAction = -Mathf.Sign(axis.x * axis.y);
+                float overlap = Mathf.SmoothStep(0, 1, (depth - .66f) / .32f);
+                yaw = sideOfAction * overlap * 23;
+                angle = 24.5f + 14f * overlap;
+                goal = Combat.Target + Vector3.up * 1.18f;
+                zoom = 3.35f + Mathf.Max(0, Combat.Distance - 2.55f) * .35f;
+                if (Combat.Fight.Won || Combat.Fight.Lost)
+                    zoom = Mathf.Max(2.75f, zoom - .55f);
             }
             else if (sailing)
             {
-                goal = town.Boat.position + new Vector3(1.45f, 2.13f, 0);
-                angle = 12;
-                zoom = 4.64f + seaTime * .19f;
+                goal = town.Boat.position + new Vector3(Mathf.Lerp(-1.45f, 1.45f, seaTime / 3), 2.13f, 0);
+                angle = Mathf.Lerp(15, 9, seaTime / 7);
+                yaw = -9 + seaTime;
+                zoom = 4.66f + seaTime * .19f;
             }
             else if (Mode == ScreenMode.Talk)
             {
-                angle = 16;
-                goal.y -= 1.42f;
-                zoom = 2.77f;
+                var other = City.Partner;
+                angle = 13;
+                goal = (other + hero.Root.position) * .5f + Vector3.up * .32f;
+                var delta = (other - hero.Root.position).Flat().normalized;
+                yaw = Mathf.Clamp(-Mathf.Atan2(delta.y * Mathf.Sign(delta.x), Mathf.Abs(delta.x)) * Mathf.Rad2Deg, -52, 52);
+                zoom = 2.39f;
             }
             else
             {
-                goal += Vector3.ClampMagnitude(City.Velocity, 6) * .16f;
-                goal.y -= City.Position.y * .53f;
+                goal += Vector3.ClampMagnitude(City.Velocity, 6) * .15f;
+                goal.y -= City.Position.y * .49f;
+                float coast = Mathf.SmoothStep(0, 1, (City.Position.x - 20) / 10);
+                goal.x += coast * 1.38f;
+                goal.y += coast * .28f;
+                angle -= coast * 3;
             }
             zoom *= Mathf.Max(1, 1.39f / cam.aspect);
             if (snap)
             {
                 focus = goal; velocity = Vector3.zero;
-                pitchSpeed = camSpeed = strength = 0;
-                cam.orthographicSize = zoom;
-                cam.transform.rotation = Quaternion.Euler(angle, 0, 0);
+                pitchSpeed = camSpeed = headingSpeed = 0;
+                size = zoom;
+                cam.transform.rotation = Quaternion.Euler(angle, yaw, 0);
                 snap = false;
             }
             focus = Vector3.SmoothDamp(focus, goal, ref velocity, fight ? .105f : .155f, 1000, dt);
             float pitch = Mathf.SmoothDampAngle(cam.transform.eulerAngles.x, angle, ref pitchSpeed, .24f, 500, dt);
-            cam.transform.rotation = Quaternion.Euler(pitch, 0, 0);
-            cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, zoom - (fight ? Combat.Zoom : 0), ref camSpeed, .13f, 200, dt);
-            var tremor = shake && fight ? new Vector3(Mathf.Sin(clock * 157), Mathf.Sin(clock * 216), 0) * strength : Vector3.zero;
-            cam.transform.position = focus + tremor - cam.transform.forward * 24;
+            float heading = Mathf.SmoothDampAngle(cam.transform.eulerAngles.y, yaw, ref headingSpeed, fight ? .20f : .27f, fight ? 96 : 240, dt);
+            cam.transform.rotation = Quaternion.Euler(pitch, heading, 0);
+            size = Mathf.SmoothDamp(size, zoom - (fight ? Combat.Zoom : 0), ref camSpeed, fight ? .13f : .22f, 200, dt);
+            var tremor = shake && fight ? Combat.Impulse : Vector3.zero;
+            cam.transform.position = focus + tremor - cam.transform.forward * (size / Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * .5f));
         }
     }
 }
