@@ -13,12 +13,37 @@ namespace Mare
         readonly CombatInk ink;
         readonly TrailRenderer blade;
         readonly TrailRenderer[] blades = new TrailRenderer[4];
-        readonly TrailRenderer wind;
         CatRig opponent;
         TrailRenderer enemyBlade;
         float time, held, heroFlash, enemyFlash, beat, finalPose;
         bool dodge, thrust, spin;
-        Vector2 oldHero, oldRival, leanHero, leanFoe;
+        Vector2 dodgeMove;
+        public bool ExtraTime { get; set; }
+        public bool ReduceMotion { get => hud.ReduceMotion; set => ink.ReduceMotion = hud.ReduceMotion = value; }
+        public bool ReduceFlashes { get => hud.ReduceFlashes; set => ink.ReduceFlashes = hud.ReduceFlashes = value; }
+        public bool HighContrast { get => hud.HighContrast; set => ink.HighContrast = hud.HighContrast = value; }
+        public float Applause { get; private set; }
+        public float Focus { get; private set; }
+        Vector2 leanHero, leanFoe;
+        readonly struct PoseSample
+        {
+            public readonly Vector2 position;
+            readonly string action;
+            readonly float phase;
+
+            public PoseSample(Fighter fighter)
+            {
+                position = fighter.Position;
+                action = fighter.Action;
+                phase = fighter.Phase;
+            }
+
+            public float Phase(Fighter fighter, float blend) =>
+                action == fighter.Action && phase <= fighter.Phase
+                    ? Mathf.Lerp(phase, fighter.Phase, blend) : fighter.Phase;
+        }
+
+        PoseSample oldHero, oldRival;
         public Duel Fight { get; private set; }
         public int Round { get; private set; }
         public Vector3 Center { get; private set; }
@@ -28,8 +53,9 @@ namespace Mare
         float sinceHit, kick;
         string winningCut;
         float lastPhase;
-        public Vector3 Impulse => kickDirection * (kick * Mathf.Exp(-24 * sinceHit) * Mathf.Cos(76 * sinceHit));
+        public Vector3 Impulse => ReduceMotion ? Vector3.zero : kickDirection * (kick * Mathf.Exp(-24 * sinceHit) * Mathf.Cos(76 * sinceHit));
         public float Zoom { get; private set; }
+        public float VictoryPose => Fight.Won ? Mathf.SmoothStep(0, 1, (finalPose - .30f) / .42f) : 0;
         public bool Over => finalPose > 1.12f;
         public string Name => Story.Opponent(Round);
 
@@ -37,10 +63,6 @@ namespace Mare
         {
             hero = actor; hud = view; sound = audio; ink = effects;
             blade = ink.Trail(hero.Tip, Mint, .36f);
-            var slip = new GameObject("Rastro").transform;
-            slip.SetParent(hero.Root, false);
-            slip.localPosition = new Vector3(0, .68f, 0);
-            wind = ink.Trail(slip, Mint, .52f);
             for (int i = 0; i < opponents.Length; i++)
             {
                 opponents[i] = new CatRig(root, i + 1);
@@ -52,8 +74,9 @@ namespace Mare
         public void End()
         {
             if (opponent != null) opponent.Root.gameObject.SetActive(false);
-            blade.emitting = wind.emitting = false;
-            blade.Clear(); wind.Clear();
+            blade.emitting = false;
+            blade.Clear();
+            if (enemyBlade != null) { enemyBlade.emitting = false; enemyBlade.Clear(); }
             if (Fight != null) Fight.Cue -= React;
             Fight = null;
             ink.Clear();
@@ -69,13 +92,14 @@ namespace Mare
             opponent = opponents[Mathf.Max(0, round)];
             enemyBlade = blades[Mathf.Max(0, round)];
             opponent.Root.gameObject.SetActive(true);
-            oldHero = Fight.Hero.Position; oldRival = Fight.Rival.Position;
+            oldHero = new PoseSample(Fight.Hero);
+            oldRival = new PoseSample(Fight.Rival);
             leanHero = leanFoe = Vector2.zero;
-            time = held = heroFlash = enemyFlash = beat = finalPose = kick = Zoom = 0;
+            time = held = heroFlash = enemyFlash = beat = finalPose = kick = Zoom = Applause = Focus = 0;
             dodge = thrust = spin = false;
             winningCut = null;
-            hero.Root.SetPositionAndRotation(Center + oldHero.XZ(), Quaternion.Euler(0, 90, 0));
-            opponent.Root.SetPositionAndRotation(Center + oldRival.XZ(), Quaternion.Euler(0, -90, 0));
+            hero.Place(Center + oldHero.position.XZ(), 90);
+            opponent.Place(Center + oldRival.position.XZ(), -90);
             enemyBlade.Clear();
             enemyBlade.emitting = false;
             sound.Play("bell", .64f);
@@ -88,10 +112,14 @@ namespace Mare
             switch (cue)
             {
                 case "dodge":
+                    ink.StartWake(Center + from.XZ(), false);
                     ink.Spray(Center + from.XZ(.35f), Mint, 10, .57f);
                     sound.Play("dodge", .67f);
+                    if (Round < 0 && Fight.Warning && Fight.Threatened && !Fight.PerfectWindow)
+                        hud.Notify("Cedo! Espere o AGORA.", Gold, 1.35f);
                     break;
                 case "art":
+                    if (Fight.Hero.Action == "counter") ink.StartWake(Center + from.XZ(), true);
                     sound.Play(Fight.Hero.Action == "spin" ? "whirl" : "charge", .54f);
                     ink.Wave(Center + from.XZ(.11f), Gold, .96f);
                     break;
@@ -110,10 +138,12 @@ namespace Mare
                 case "practice":
                     sound.Play("guard", .35f);
                     if (!Fight.Warning && Fight.Art1Ready >= 1)
-                        hud.Notify(Controls.UsingPad ? "X   Use a Estocada!" : "J   Use a Estocada!", Gold, .8f);
+                        hud.Notify(Controls.UsingPad ? "X   Use a Estocada!" : "Clique esquerdo   Estocada!", Gold, .8f);
                     break;
                 case "perfect":
                     sound.Play("perfect", .82f);
+                    Applause = 1;
+                    ink.Starburst(Center + from.XZ(.76f), Mint);
                     ink.Wave(Center + from.XZ(.13f), Mint, 2.2f);
                     ink.Spray(Center + from.XZ(.75f), Mint, 21, 1.18f);
                     hud.Notify("Esquiva perfeita", Mint, .94f);
@@ -123,21 +153,27 @@ namespace Mare
                 case "hit":
                 case "harm":
                     bool hurt = cue == "harm";
+                    if (hurt && Round < 0 && Fight.Hero.Hp > 0)
+                        hud.Notify("Esquive no AGORA", Gold, 1.3f);
                     bool strong = damage >= 15;
                     var color = hurt ? Coral : strong ? Gold : Mint;
                     bool counter = !hurt && Fight.Hero.Action == "counter";
-                    bool block = !hurt && damage == 2 && Fight.Guarded;
+                    bool block = !hurt && damage == 2 && Fight.Guarded && Fight.Rival.Hp > 0;
                     bool finish = !hurt && Fight.Hero.Action == "spin";
                     sound.Play(hurt ? "harm" : counter ? "riposte" : block ? "guard" : strong ? "heavy" : "hit", .79f);
-                    hud.Number(point - Vector3.up, damage, hurt, direction.x);
-                    ink.Strike(Center + from.XZ(), Center + to.XZ(), color, strong, Fight.Combo % 2 == 1);
-                    ink.Spray(point, color, strong ? 28 : 14, strong ? 1.3f : .84f);
+                    hud.Number(point - Vector3.up, damage, hurt, direction.x, block);
+                    if (block) ink.Parry(point, direction.XZ());
+                    else
+                    {
+                        ink.Strike(Center + from.XZ(), Center + to.XZ(), color, strong, Fight.Combo % 2 == 1);
+                        ink.Spray(point, color, strong ? 22 : 12, strong ? 1.3f : .84f);
+                    }
                     if (strong) ink.Wave(Center + to.XZ(.12f), color, 1.38f);
                     if (hurt) { heroFlash = .54f; leanHero = direction * .13f; }
-                    else { enemyFlash = block ? .15f : strong ? .58f : .31f; leanFoe = direction * (strong ? .21f : .079f); }
+                    else { enemyFlash = block ? .08f : strong ? .46f : .31f; leanFoe = direction * (block ? .025f : strong ? .21f : .079f); }
                     sinceHit = 0;
                     kickDirection = (direction.XZ(.37f) + Vector3.up * (direction.y * .42f)).normalized;
-                    kick = finish ? .21f : counter ? .175f : strong ? .126f : .047f;
+                    kick = block ? .015f : finish ? .21f : counter ? .175f : strong ? .126f : .047f;
                     Zoom = finish ? .32f : strong ? .16f : .043f;
                     held = finish || counter ? .066f : strong ? .049f : .019f;
                     if (!hurt && Fight.Rival.Hp == 0)
@@ -150,9 +186,10 @@ namespace Mare
                     break;
                 case "counter":
                     hud.Notify("Contra-ataque!", Gold, .94f);
-                    ink.Spray(point, Gold, 17, 1.4f);
+                    ink.Starburst(point, Gold);
                     break;
                 case "break":
+                    Applause = 1;
                     hud.Notify("Guarda quebrada", Gold, .73f);
                     break;
             }
@@ -160,14 +197,19 @@ namespace Mare
 
         public void Update(Controls c, float dt)
         {
+            if (c.dodge) dodgeMove = c.move;
             dodge |= c.dodge; thrust |= c.thrust; spin |= c.spin;
             beat = Mathf.Max(0, beat - dt);
+            Applause = Mathf.Max(0, Applause - dt);
             sinceHit += dt;
             Zoom = Mathf.MoveTowards(Zoom, 0, dt * 1.1f);
             float motion = Mathf.Max(0, dt - held);
             held = Mathf.Max(0, held - dt);
             if (beat > 0) motion *= .48f;
-            if (Fight.Warning && Fight.Threatened && Fight.WarningProgress > .67f)
+            // Slow the decision, not the dodge that follows the button press.
+            if (!dodge && Fight.DodgeNow && (ExtraTime || Round < 0))
+                motion *= Round < 0 ? .35f : .5f;
+            else if (!dodge && Fight.Warning && Fight.Threatened && Fight.CanDodge && Fight.WarningProgress > .67f)
                 motion *= Round < 0 ? .55f : Round == 0 ? .80f : 1;
             heroFlash = Mathf.MoveTowards(heroFlash, 0, motion * 11);
             enemyFlash = Mathf.MoveTowards(enemyFlash, 0, motion * 11);
@@ -176,57 +218,74 @@ namespace Mare
             time += motion;
             while (time >= Tick && !Fight.Won && !Fight.Lost)
             {
-                oldHero = Fight.Hero.Position;
-                oldRival = Fight.Rival.Position;
+                oldHero = new PoseSample(Fight.Hero);
+                oldRival = new PoseSample(Fight.Rival);
                 bool tell = Fight.Warning;
-                bool wasGold = Fight.PerfectWindow;
+                bool wasReady = Fight.DodgeNow;
                 float before = Fight.Art2Ready;
-                Fight.Step(c.move, dodge, thrust, spin);
+                Fight.Step(dodge ? dodgeMove : c.move, dodge, thrust, spin, c.aim);
                 if (!tell && Fight.Warning)
                 {
                     sound.Play("bell", .37f);
                     if (Fight.Rival.Action == "spin") sound.Play("whirl", .38f);
                 }
-                if (Fight.Threatened && Fight.PerfectWindow && !wasGold && Fight.DodgeReady >= 1)
-                    sound.Play("plink", .22f);
+                if (Fight.DodgeNow && !wasReady)
+                    sound.Play("plink", .48f);
                 if (before < 1 && Fight.Art2Ready >= 1) sound.Play("plink", .49f);
                 dodge = thrust = spin = false;
                 time -= Tick;
                 if (held > 0)
                 {
-                    oldHero = Fight.Hero.Position;
-                    oldRival = Fight.Rival.Position;
+                    // Keep the contact pose and the damage cue on the same frame.
+                    oldHero = new PoseSample(Fight.Hero);
+                    oldRival = new PoseSample(Fight.Rival);
                     held = Mathf.Max(0, held - time);
                     time = 0;
                     break;
                 }
             }
-            if (Fight.Won || Fight.Lost) finalPose += dt;
+            if (Fight.Won || Fight.Lost)
+            {
+                float previous = finalPose;
+                finalPose += dt;
+                if (Fight.Won && previous < .42f && finalPose >= .42f)
+                {
+                    Applause = 1;
+                    ink.Celebrate(Center + Fight.Hero.Position.XZ());
+                    sound.Play("chain", .55f);
+                }
+            }
+            Focus = ReduceFlashes || ReduceMotion ? 0 :
+                Mathf.MoveTowards(Focus, beat > .12f ? 1 : 0, dt * (beat > .12f ? 10 : 3.2f));
             Animate(hero, Fight.Hero, oldHero, leanHero, heroFlash, motion, Round >= 0, blade);
             Animate(opponent, Fight.Rival, oldRival, leanFoe, enemyFlash, motion, true, enemyBlade);
-            wind.emitting = Fight.Hero.Action == "dodge";
-            hud.Battle(Fight, Round, Name, Story.Match(Round), dt);
+            hud.Battle(Fight, Round, Name, Story.Match(Round), dt, VictoryPose);
         }
 
-        void Animate(CatRig actor, Fighter fighter, Vector2 previous, Vector2 recoil, float flash, float dt, bool armed, TrailRenderer trail)
+        void Animate(CatRig actor, Fighter fighter, PoseSample previous, Vector2 recoil, float flash, float dt, bool armed, TrailRenderer trail)
         {
-            var position = Vector2.Lerp(previous, fighter.Position, time / Tick) + recoil;
+            float blend = time / Tick;
+            var position = Vector2.Lerp(previous.position, fighter.Position, blend) + recoil;
             actor.Root.position = Center + position.XZ();
-            var aim = Quaternion.LookRotation(fighter.Facing.XZ());
-            actor.Root.rotation = Quaternion.Slerp(actor.Root.rotation, aim, 1 - Mathf.Exp(-dt * 32));
-            float phase = finalPose > 0 ? Mathf.Clamp01(finalPose * 1.75f) : fighter.Phase;
+            Vector3 heading = fighter.Action == "cheer" && finalPose > .42f
+                ? Vector3.back : fighter.Facing.XZ();
+            float phase = finalPose > 0 ? Mathf.Clamp01(finalPose * 1.75f) : previous.Phase(fighter, blend);
             string action = fighter.Action;
             if (actor == hero && winningCut != null && finalPose < .42f)
             {
                 action = winningCut;
                 phase = Mathf.Lerp(lastPhase, 1, Mathf.Max(0, finalPose - .09f) / .33f);
             }
+            bool striking = action is "attack" or "reverse" or "spin" or "counter" or "thrust";
+            actor.Turn(heading, dt, finalPose == 0, striking);
             Vector2 target = fighter == Fight.Hero ? Fight.Rival.Position : Fight.Hero.Position;
+            if (fighter == Fight.Hero && Fight.Aiming)
+                target = position + fighter.Facing * Mathf.Clamp(Vector2.Distance(position, target), 1.07f, 1.9f);
             if (fighter == Fight.Rival && Fight.WarningProgress > 0)
                 target = Fight.Origin + Fight.Aim * Mathf.Clamp(Vector2.Distance(target, Fight.Origin), 1.07f, Fight.Reach);
-            actor.Pose(dt, fighter.Velocity.XZ(), armed, action, phase, flash, Center + target.XZ(1.02f));
-            bool striking = action is "attack" or "reverse" or "spin" or "counter" or "thrust";
-            trail.emitting = striking && phase > .29f && phase < .75f;
+            actor.ReduceFlashes = ReduceFlashes;
+            actor.Pose(dt, fighter.Velocity.XZ(), armed, action, phase, ReduceMotion ? flash * .25f : flash, Center + target.XZ(1.02f));
+            trail.emitting = !ReduceMotion && !ReduceFlashes && striking && phase > .29f && phase < .75f;
         }
     }
 }

@@ -103,6 +103,12 @@ Shader "Mare/Porcelain"
                     half haze = smoothstep(5,32,i.world.z)*.74;
                     c = lerp(c,half3(.47,.71,.86),haze);
                 }
+                // Cool the stands and scenery behind the two fencers during a perfect dodge.
+                half backdrop = smoothstep(3.7, 6.2, distance(i.world.xz, _DuelCenter.xz)) * _DuelCenter.w;
+                half focus = _DuelCenter.y;
+                c = lerp(c, c * half3(.45,.58,.79) + half3(.012,.018,.042), backdrop * (.23 + .77 * focus));
+                if (_Edge > 0)
+                    c += (1 - backdrop) * focus * smoothstep(.46, .82, rim) * half3(.06,.3,.29);
                 return half4(c,1);
             }
             ENDHLSL

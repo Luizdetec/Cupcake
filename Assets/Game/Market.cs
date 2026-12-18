@@ -59,7 +59,11 @@ namespace Mare
                 wood.Tri(center + new Vector3(-.21f, -.092f, 0), center + new Vector3(-.21f, .092f, 0), center + new Vector3(-.086f, 0, 0), Linen);
                 wood.Crown(x + .112f, plaque + .02f, center.z - .033f, .02f, .022f, .012f, Dark);
             }
-            if (low) return;
+            if (low)
+            {
+                wood.Floor(left + .09f, right - .09f, front + .02f, front + .135f, top - .001f, Linen);
+                return;
+            }
             Produce(x, front, width, sill, bakery, index);
             uint canvas = index % 3 == 0 ? 0x2F9290u : index % 3 == 1 ? 0xC25042u : 0xD68439u;
             float span = width / 9;
@@ -77,6 +81,8 @@ namespace Mare
                     wood.Quad(new(a + u * span, hem - .11f * Mathf.Sin(Mathf.PI * u), front), new(a + u * span, top - .054f, front), new(a + v * span, top - .054f, front), new(a + v * span, hem - .11f * Mathf.Sin(Mathf.PI * v), front), color);
                 }
             }
+            wood.Quad(new(left, top - .052f, front), new(left, top - .048f, front + .115f),
+                new(right, top - .048f, front + .115f), new(right, top - .052f, front), Linen);
             wood.Box(x, top - .12f, z, width, .059f, 2, Dark);
             wood.Box(x, top - .128f, front + .008f, width, .023f, .043f, Brass);
             wood.Box(left + .014f, top - .137f, z, .05f, .14f, 2.07f, Dark);

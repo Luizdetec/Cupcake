@@ -133,6 +133,7 @@ namespace Mare
         private int dodgeCooldown;
         private int art1Cooldown;
         private int dodgeBuffer;
+        private Vector2 bufferedDirection;
         private int art1Buffer;
         private int art2Buffer;
         private int charge;
@@ -140,6 +141,7 @@ namespace Mare
         private int chainTicks;
         private int comboTicks;
         private bool chained;
+        private Vector2 manualAim;
         private Vector2 dodgeDirection;
         private Vector2 dodgeOrigin;
         private Vector2 shove;
@@ -162,13 +164,21 @@ namespace Mare
             _ => 0f
         };
         public float CounterLeft => counterTicks * Tick;
+        public float CounterFraction => (float)counterTicks / CounterDuration;
         public bool CanChain => chainTicks > 0;
         public float ChainFraction => (float)chainTicks / ChainTicks;
-        public bool InRange => round >= 0 && Vector2.Distance(Hero.Position, Rival.Position) <= AutoStrikes[autoIndex].Reach;
+        public bool Aiming => manualAim != Vector2.zero;
+        private Vector2 AttackDirection => Aiming ? manualAim : Direction(Rival.Position - Hero.Position, Hero.Facing);
+        public bool InRange => round >= 0 && AutoStrikes[autoIndex].Contains(Hero.Position, AttackDirection, Rival.Position);
         public bool Threatened => Warning && RivalStrike.Contains(Origin, Aim, Hero.Position);
         public bool Exposed => rivalAttacking && Vector2.Dot(Rival.Facing, Direction(Hero.Position - Rival.Position, -Rival.Facing)) < .30f;
         public bool Guarded => round == 3 && !Exposed && Rival.Action != "hurt" && (!rivalAttacking || (Warning && WarningProgress < .62f));
         public bool PerfectWindow => Warning && RivalStrike.Windup - rivalAge <= PerfectTicks;
+        public float PerfectStart => 1f - (float)PerfectTicks / RivalStrike.Windup;
+        public bool CanDodge => dodgeCooldown <= 1 && heroAction != HeroAction.Hurt && !Won && !Lost;
+        public bool DodgeNow => PerfectWindow && Threatened && CanDodge;
+        public bool DodgedInTime => Warning && heroAction == HeroAction.Dodge &&
+            heroAge + RivalStrike.Windup - rivalAge <= PerfectTicks && RivalStrike.Contains(Origin, Aim, dodgeOrigin);
         public string Art1Name => counterTicks > 0 ? Counter.Name : Lunge.Name;
         public string Art2Name => Finish.Name;
         public bool Warning => rivalAttacking && rivalAge < RivalStrike.Windup;
@@ -201,33 +211,41 @@ namespace Mare
             Aim = Rival.Facing;
         }
 
-        public void Step(Vector2 move, bool dodge, bool art1, bool art2)
+        public void Step(Vector2 move, bool dodge, bool art1, bool art2, Vector2 aim = default)
         {
             if (Won || Lost)
                 return;
 
+            manualAim = aim.normalized;
+            if (Aiming) Hero.Facing = manualAim;
             move = Vector2.ClampMagnitude(move, 1f);
             dodgeCooldown = Math.Max(0, dodgeCooldown - 1);
             art1Cooldown = Math.Max(0, art1Cooldown - 1);
-            counterTicks = Math.Max(0, counterTicks - 1);
-            chainTicks = Math.Max(0, chainTicks - 1);
             if (comboTicks > 0 && --comboTicks == 0)
             {
                 Combo = 0;
                 autoIndex = 0;
             }
 
+            if (dodge) bufferedDirection = move;
             dodgeBuffer = dodge ? BufferTicks : Math.Max(0, dodgeBuffer - 1);
             art1Buffer = art1 ? BufferTicks : Math.Max(0, art1Buffer - 1);
             art2Buffer = art2 ? BufferTicks : Math.Max(0, art2Buffer - 1);
 
-            AcceptInput(move);
+            AcceptInput();
+            // A press during a perfect dodge must survive until the step after contact.
+            if (art1 && round >= 0 && DodgedInTime)
+                art1Buffer = Math.Max(art1Buffer, RivalStrike.Windup - rivalAge + 1);
+
+            // Consume the windows shown on the HUD before aging them.
+            counterTicks = Math.Max(0, counterTicks - 1);
+            chainTicks = Math.Max(0, chainTicks - 1);
             AdvanceHero(move);
             if (!Won)
                 AdvanceRival();
         }
 
-        private void AcceptInput(Vector2 move)
+        private void AcceptInput()
         {
             if (dodgeBuffer > 0 && dodgeCooldown == 0 && heroAction != HeroAction.Hurt)
             {
@@ -235,12 +253,12 @@ namespace Mare
                 chainTicks = 0;
                 dodgeCooldown = DodgeCooldown;
                 dodgeOrigin = Hero.Position;
-                dodgeDirection = move.sqrMagnitude > 0.04f
-                    ? move.normalized
+                dodgeDirection = bufferedDirection.sqrMagnitude > 0.04f
+                    ? bufferedDirection.normalized
                     : Direction(Hero.Position - Rival.Position, -Hero.Facing);
                 Vector2 line = Rival.Position - Hero.Position;
                 dodgeSide = Vector2.Dot(Vector2.Perpendicular(line), dodgeDirection) < 0 ? -1 : 1;
-                Hero.Facing = dodgeDirection;
+                if (!Aiming) Hero.Facing = Direction(line, Hero.Facing);
                 StartHeroAction(HeroAction.Dodge, "dodge");
                 Emit("dodge", Hero.Position, ArenaPoint(Hero.Position + dodgeDirection * 2.4f));
                 return;
@@ -249,7 +267,8 @@ namespace Mare
             bool recoveringFromArt = (heroAction == HeroAction.Lunge || heroAction == HeroAction.Finish ||
                 heroAction == HeroAction.Counter) && heroAge >= heroStrike.Windup + 7;
             bool canStartArt = heroAction == HeroAction.Idle || heroAction == HeroAction.Auto || recoveringFromArt;
-            bool canCounterFromDodge = heroAction == HeroAction.Dodge && heroAge >= 5 && counterTicks > 0;
+            bool canCounterFromDodge = heroAction == HeroAction.Dodge && heroAge >= 5 &&
+                counterTicks > 0 && !DodgedInTime;
             if (round >= 0 && (canStartArt || canCounterFromDodge))
             {
                 if (art1Buffer > 0 && (counterTicks > 0 || art1Cooldown == 0))
@@ -297,7 +316,7 @@ namespace Mare
             chained = chainTicks > 0;
             chainTicks = 0;
             heroStrike = strike;
-            Hero.Facing = Direction(Rival.Position - Hero.Position, Hero.Facing);
+            Hero.Facing = AttackDirection;
             StartHeroAction(action, strike.Action);
             Emit("art", Hero.Position, Rival.Position);
         }
@@ -305,7 +324,7 @@ namespace Mare
         private void AdvanceHero(Vector2 move)
         {
             heroAge++;
-            Vector2 targetVelocity = move * 4.45f;
+            Vector2 targetVelocity = move * Footwork.DuelSpeed;
             switch (heroAction)
             {
                 case HeroAction.Dodge:
@@ -315,8 +334,8 @@ namespace Mare
                     var tangent = Vector2.Perpendicular(toward.normalized) * dodgeSide;
                     Vector2 evade = Vector2.Lerp(dodgeDirection, tangent, close * Mathf.Sqrt(angle)).normalized;
                     float coast = Mathf.SmoothStep(0, 1, (heroAge - 7) / 12f);
-                    targetVelocity = Vector2.Lerp(evade * 12.6f, move * 4.45f, coast);
-                    Hero.Facing = Direction(targetVelocity, Hero.Facing);
+                    targetVelocity = Vector2.Lerp(evade * 12.6f, move * Footwork.DuelSpeed, coast);
+                    if (!Aiming) Hero.Facing = Direction(toward, Hero.Facing);
                     break;
                 case HeroAction.Lunge:
                 case HeroAction.Counter:
@@ -326,7 +345,7 @@ namespace Mare
                         float gap = Math.Max(0f, distance - 1.07f);
                         float speed = heroAction == HeroAction.Counter ? 36f : 11f;
                         float remaining = (heroStrike.Windup - heroAge + 1) * Tick;
-                        Hero.Facing = Direction(Rival.Position - Hero.Position, Hero.Facing);
+                        Hero.Facing = AttackDirection;
                         targetVelocity = Hero.Facing * Math.Min(speed, gap / remaining);
                     }
                     else if (heroAge == heroStrike.Windup + 1)
@@ -340,11 +359,9 @@ namespace Mare
                     break;
             }
 
-            Vector2 velocity = heroAction == HeroAction.Dodge || heroAction == HeroAction.Hurt
-                ? targetVelocity
-                : Vector2.MoveTowards(Hero.Velocity, targetVelocity, 0.72f);
-            if ((heroAction == HeroAction.Lunge || heroAction == HeroAction.Counter) && heroAge <= heroStrike.Windup)
-                velocity = targetVelocity;
+            bool driven = heroAction is HeroAction.Dodge or HeroAction.Hurt ||
+                (heroAction is HeroAction.Lunge or HeroAction.Counter && heroAge <= heroStrike.Windup);
+            Vector2 velocity = driven ? targetVelocity : Footwork.Duel(Hero.Velocity, targetVelocity, Tick);
 
             Vector2 position = ArenaPoint(Hero.Position + velocity * Tick);
             Vector2 awayFromRival = position - Rival.Position;
@@ -369,6 +386,7 @@ namespace Mare
             switch (heroAction)
             {
                 case HeroAction.Idle:
+                    if (Aiming) return;
                     Hero.Facing = round >= 0 && (Rival.Position - Hero.Position).sqrMagnitude < 8
                         ? Direction(Rival.Position - Hero.Position, Hero.Facing) : Direction(move, Hero.Facing);
                     return;
@@ -385,7 +403,7 @@ namespace Mare
                     return;
                 case HeroAction.Auto:
                     if (heroAge <= heroStrike.Windup)
-                        Hero.Facing = Direction(Rival.Position - Hero.Position, Hero.Facing);
+                        Hero.Facing = AttackDirection;
                     break;
             }
 
@@ -535,8 +553,9 @@ namespace Mare
             autoIndex = 0;
             chainTicks = 0;
             counterTicks = 0;
-            Hero.Facing = Direction(Origin - Hero.Position, Hero.Facing);
-            shove = -Hero.Facing * (round == 2 ? 8.6f : 5.2f);
+            var incoming = Direction(Origin - Hero.Position, Hero.Facing);
+            if (!Aiming) Hero.Facing = incoming;
+            shove = -incoming * (round == 2 ? 8.6f : 5.2f);
             Hero.Velocity = Vector2.zero;
             StartHeroAction(HeroAction.Hurt, "hurt");
             Emit("harm", Origin, Hero.Position, damage);

@@ -5,6 +5,7 @@ namespace Mare
 {
     public sealed class Promenade
     {
+        const float DashCooldown = .51f;
         readonly struct Ledge
         {
             public readonly Rect bounds;
@@ -30,17 +31,35 @@ namespace Mare
         readonly Soundtrack sound;
         readonly CombatInk ink;
         readonly Hud hud;
-        float rising, dash, cooldown, steps, jumpBuffer, grace, dashBuffer;
-        Vector2 velocity, direction;
+        float rising, dash, cooldown, jumpBuffer, grace, dashBuffer, stepDelay;
+        Vector2 velocity, direction, queuedDash;
+        Vector3 conversationOffset;
         public Vector3 Position { get; private set; }
         public float Floor { get; private set; }
         public int Nearest { get; private set; } = -1;
         public int Pages { get; private set; }
         public Vector3 Velocity => velocity.XZ();
         public bool Dashing => dash > 0;
+        public float DodgeReady => Mathf.Clamp01(1 - cooldown / DashCooldown);
+        public bool AtGoal(Chapter step) => Story.Contact(step) < 0 ? OnPier : Nearest == Story.Contact(step);
         public Vector3 Partner => Nearest < 0 ? Position + Vector3.right : homes[Nearest];
         public string Near => Nearest < 0 ? "" : prompts[Nearest];
         public bool OnPier => Position.x >= 30 && Mathf.Abs(Position.z) < 2.6f;
+        public bool NearStep
+        {
+            get
+            {
+                if (Position.y > .05f || Position.z < .9f) return false;
+                foreach (var ledge in ledges)
+                {
+                    if (ledge.top > 1.3f || Mathf.Abs(Position.x - ledge.bounds.center.x) > 1.35f) continue;
+                    foreach (var chart in charts)
+                        if (chart.gameObject.activeSelf && Mathf.Abs(chart.position.x - ledge.bounds.center.x) < 6.5f)
+                            return true;
+                }
+                return false;
+            }
+        }
         public Vector3 Goal(Chapter step) => Story.Contact(step) < 0 ? new Vector3(31, 0, 0) : homes[Story.Contact(step)];
 
         public Promenade(Transform root, Soundtrack audio, CombatInk effects, Hud interfaceView)
@@ -54,16 +73,15 @@ namespace Mare
             for (int i = 0; i < neighbors.Length; i++)
             {
                 var cat = new CatRig(root, variants[i]);
-                cat.Root.position = homes[i];
-                cat.Root.rotation = Quaternion.Euler(0, 193, 0);
+                cat.Place(homes[i], 193);
                 neighbors[i] = cat;
             }
             for (int i = 0; i < crowd.Length; i++)
             {
                 var cat = new CatRig(root, 9 + (i % 3 + i / 6 * 3 + i % 6 / 3) % 6);
                 int seat = i % 6;
-                cat.Root.position = new Vector3((i < 6 ? -4.2f : 4.2f) + (seat % 3 - 1) * 1.02f, .47f + seat / 3 * .68f, 6.1f + seat / 3 * 1.17f);
-                cat.Root.rotation = Quaternion.Euler(0, i < 6 ? 150 : 210, 0);
+                var position = new Vector3((i < 6 ? -4.2f : 4.2f) + (seat % 3 - 1) * 1.02f, .47f + seat / 3 * .68f, 6.1f + seat / 3 * 1.17f);
+                cat.Place(position, i < 6 ? 150 : 210);
                 cat.Root.localScale = Vector3.one * (.69f + .034f * (i % 4));
                 crowd[i] = cat;
             }
@@ -110,8 +128,9 @@ namespace Mare
         public void Reset(Vector3 place, int found)
         {
             Position = place;
+            conversationOffset = Vector3.zero;
             velocity = Vector2.zero;
-            Floor = rising = dash = cooldown = steps = jumpBuffer = dashBuffer = 0;
+            Floor = rising = dash = cooldown = jumpBuffer = dashBuffer = stepDelay = 0;
             grace = .1f;
             Nearest = -1;
             Pages = 0;
@@ -123,7 +142,7 @@ namespace Mare
             }
         }
 
-        public void Animate(float dt, float time)
+        public void Animate(float dt, float time, bool partnerSpeaking = false, float applause = 0)
         {
             for (int i = 0; i < neighbors.Length; i++)
             {
@@ -131,15 +150,21 @@ namespace Mare
                 if (!cat.Root.gameObject.activeSelf || Mathf.Abs(homes[i].x - Position.x) > 19) continue;
                 Vector3 toHero = Position - homes[i];
                 float yaw = toHero.sqrMagnitude < 7 ? Mathf.Atan2(toHero.x, toHero.z) * Mathf.Rad2Deg : 193 + Mathf.Sin(time + i) * 15;
-                cat.Root.rotation = Quaternion.Slerp(cat.Root.rotation, Quaternion.Euler(0, yaw, 0), 1 - Mathf.Exp(-dt * 9));
-                cat.Pose(dt, Vector3.zero, false, "idle", 0, 0);
+                cat.Turn(Quaternion.Euler(0, yaw, 0) * Vector3.forward, dt);
+                cat.Pose(dt, Vector3.zero, false, partnerSpeaking && Nearest == i ? "talk" : "idle", 0, 0);
             }
             for (int i = 0; i < crowd.Length; i++)
             {
                 var cat = crowd[i];
                 if (!cat.Root.gameObject.activeSelf) continue;
                 float rhythm = time * (.78f + i * .019f) + i * 2.14f;
-                bool excited = Mathf.Sin(rhythm) > .33f;
+                float wave = 1 - applause - (i % 3 + i / 6 * 3) * .045f;
+                bool reacts = wave >= 0 && wave < .62f;
+                bool excited = reacts || Mathf.Sin(rhythm) > .33f;
+                float jump = reacts && !hud.ReduceMotion ? .25f * Mathf.Max(0, Mathf.Sin(wave * 9)) : 0;
+                var seat = cat.Root.position;
+                seat.y = .47f + i % 6 / 3 * .68f + jump;
+                cat.Root.position = seat;
                 cat.Pose(dt, Vector3.zero, false, excited ? "cheer" : "idle", Mathf.Repeat(rhythm, 1), 0);
             }
             for (int i = 0; i < charts.Length; i++)
@@ -153,31 +178,52 @@ namespace Mare
             }
         }
 
-        public void FacePartner(CatRig hero, float dt)
+        public void FacePartner(CatRig hero, float dt, bool speaking)
         {
             velocity = Vector2.zero;
             dash = dashBuffer = jumpBuffer = 0;
-            var aim = (Partner - Position).Flat().normalized;
-            if (aim != Vector2.zero)
-                hero.Root.rotation = Quaternion.Slerp(hero.Root.rotation, Quaternion.LookRotation(aim.XZ()), 1 - Mathf.Exp(-dt * 13f));
-            hero.Pose(dt, Vector3.zero, false, "idle", 0, 0);
+            var gap = (Partner - Position).Flat();
+            var aim = gap.normalized;
+            // Give the two faces space without moving the player's collision point.
+            Vector3 offset = -aim.XZ() * Mathf.Max(0, 1.36f - gap.magnitude);
+            conversationOffset = Vector3.Lerp(conversationOffset, offset, 1 - Mathf.Exp(-dt * 14));
+            hero.Root.position = Position + conversationOffset;
+            hero.Turn(aim.XZ(), dt);
+            hero.Pose(dt, Vector3.zero, false, speaking ? "talk" : "idle", 0, 0);
         }
 
         public int Move(Controls input, CatRig hero, float dt)
         {
             if (dt <= 0) return 0;
+            var incoming = velocity;
+            bool running = !Dashing && rising == 0;
             int slices = Mathf.Max(1, Mathf.CeilToInt(dt * 120));
             for (int i = 0; i < slices; i++)
             {
-                Step(input, hero.Root.forward.Flat(), dt / slices);
+                Step(input, input.aim != Vector2.zero ? input.aim : hero.Root.forward.Flat(), dt / slices);
                 input.jump = input.dodge = false;
             }
-            hero.Root.position = Position;
-            if (velocity.sqrMagnitude > .04f)
-                hero.Root.rotation = Quaternion.Slerp(hero.Root.rotation, Quaternion.LookRotation(velocity.XZ()), 1 - Mathf.Exp(-dt * 24));
+            conversationOffset = Vector3.MoveTowards(conversationOffset, Vector3.zero, dt * 4);
+            hero.Root.position = Position + conversationOffset;
+            bool aiming = input.aim != Vector2.zero;
+            var facing = aiming ? input.aim : Dashing ? direction : input.move;
+            if (!aiming && !Dashing && Vector2.Dot(facing, velocity) > 0)
+                facing = Vector2.Lerp(facing, velocity / Footwork.RunSpeed, .26f);
+            hero.Turn(facing.XZ(), dt, aiming);
             string motion = dash > 0 ? "dodge" : rising != 0 ? "jump" : "idle";
             float phase = dash > 0 ? 1 - dash / .27f : Mathf.Clamp01(.5f - rising / 17.5f);
             hero.Pose(dt, Velocity, false, motion, phase, 0);
+            const float plantSpeed = .71f * Footwork.RunSpeed;
+            bool braking = running && motion == "idle" && incoming.magnitude >= plantSpeed &&
+                velocity.magnitude < plantSpeed && Vector2.Dot(input.move, incoming) <= 0;
+            if (braking && !hud.ReduceMotion) ink.Scuff(Position, incoming.normalized.XZ());
+            stepDelay -= dt;
+            if (motion == "idle" && (braking || hero.Footfall) && stepDelay <= 0)
+            {
+                sound.Play(Position.x > 27 || Floor > 0 ? "deck" : "step",
+                    braking ? .43f : Mathf.Lerp(.16f, .35f, velocity.magnitude / Footwork.RunSpeed));
+                stepDelay = .09f;
+            }
             return PickUp();
         }
 
@@ -186,15 +232,17 @@ namespace Mare
             var pos = Position.Flat();
             cooldown -= dt;
             jumpBuffer = input.jump ? .13f : jumpBuffer - dt;
+            if (input.dodge) queuedDash = input.move.sqrMagnitude > .01f ? input.move.normalized : facing.normalized;
             dashBuffer = input.dodge ? .12f : dashBuffer - dt;
             if (dashBuffer > 0 && cooldown <= 0)
             {
-                direction = input.move.sqrMagnitude > .01f ? input.move.normalized : facing.normalized;
+                direction = queuedDash;
                 dash = .27f;
-                cooldown = .51f;
+                cooldown = DashCooldown;
                 dashBuffer = 0;
                 sound.Play("dodge", .65f);
                 sound.Play("roll", .32f);
+                ink.StartWake(Position, false);
                 ink.Spray(Position + Vector3.up * .4f, Ink.Mint, 8, .6f);
             }
             bool rolling = dash > 0;
@@ -205,8 +253,7 @@ namespace Mare
             }
             else
             {
-                float response = Vector2.Dot(input.move, velocity) < 0 ? 73 : 52;
-                velocity = Vector2.MoveTowards(velocity, input.move * 5.85f, dt * response);
+                velocity = Footwork.Run(velocity, input.move, dt, rising != 0);
             }
             if (jumpBuffer > 0 && grace > 0)
             {
@@ -273,8 +320,6 @@ namespace Mare
                 rising = 0;
                 y = Floor;
                 grace = .11f;
-                steps += velocity.magnitude * dt;
-                if (steps > 1.19f) { sound.Play(pos.x > 27 || Floor > 0 ? "deck" : "step", .33f); steps = 0; }
             }
             Position = pos.XZ(y);
         }

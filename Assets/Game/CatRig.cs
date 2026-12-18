@@ -16,7 +16,8 @@ namespace Mare
         {
             Hip, Coat, Head, EarL, EarR, EyeL, EyeR,
             SleeveL, CuffL, SleeveR, CuffR, ThighL, ShinL, BootL, ThighR, ShinR, BootR,
-            Tail, Bend, Curl, Knot, Scarf, Fringe, Count
+            Tail, Bend, Curl, Knot, Scarf, Fringe,
+            BrowL, BrowR, PupilL, PupilR, Lids, Mouth, Chin, Pendant, Count
         }
 
         const float HipHeight = .535f, Arm = .235f, Leg = .226f, Ankle = .105f;
@@ -37,6 +38,7 @@ namespace Mare
 
         public Transform Root { get; }
         public Transform Tip { get; }
+        public bool ReduceFlashes { get; set; }
 
         Transform Joint(Bone id) => bones[(int)id];
 
@@ -83,141 +85,347 @@ namespace Mare
             return pivot;
         }
 
+        Vector3 lastVelocity, worldAcceleration, dodgeAxis, leftFoot, rightFoot, leftHand, rightHand;
+        Quaternion lastSword = Quaternion.identity;
+        float gaitSpeed, guard, stagger, actionTime = 1, tailDrag, tailTurn, scarfDrag, scarfTurn, talking;
+        string lastAction = "idle";
+
         public void Pose(float dt, Vector3 worldVelocity, bool armed, string action, float phase, float flash,
             Vector3? targetWorld = null)
         {
-            clock += dt;
-            Vector3 v = Root.InverseTransformDirection(worldVelocity);
-            v.y = 0;
-            float speed = v.magnitude;
-            if (speed > .05f) course = v / speed;
-            walking = MoveTowards(walking, Clamp01(speed / 3.7f), dt * (speed > 0 ? 10 : 5.5f));
-            stride = Repeat(stride + dt * (4.5f + 2.73f * Min(5.85f, speed)), PI * 2);
-            Vector3 heading = Root.forward;
-            float turning = Vector3.Cross(previousHeading, heading).y / Max(dt, .001f);
-            bank = Lerp(bank, Clamp(turning / 6, -1, 1), 1 - Exp(-11 * dt));
-            previousHeading = heading;
-            if (airborne && action == "idle") landing = 1;
-            airborne = action == "jump";
-            landing = MoveTowards(landing, 0, 5.8f * dt);
-
-            float p = Clamp01(phase);
-            bool striking = action is "attack" or "reverse" or "thrust" or "counter" or "spin";
-            float vault = airborne ? Sin(PI * p) : 0;
-            float dart = action == "dodge" ? Sin(PI * Pow(p, .78f)) : 0;
-            float hurt = action == "hurt" ? Ramp(0, .18f, p) * (1 - Ramp(.22f, 1, p)) : 0;
-            float fall = action == "down" ? Ramp(0, .58f, p) : 0;
-            applause = MoveTowards(applause, action == "cheer" ? 1 : 0, dt * 6.5f);
-            float cheer = applause * (.5f + .5f * Sin(clock * 9 + p * PI * 2));
-            float recoil = Max(hurt, Clamp01(flash * 1.38f)) * (1 - fall);
-            float breath = Sin(clock * 3.1f);
-            float blink = Abs(Repeat(clock + .11f, 3.65f) - 1.825f);
-
-            var cut = new Cut(action, p, suit.Role, targetWorld.HasValue
-                ? Root.InverseTransformPoint(targetWorld.Value) : new Vector3(0, 1, 1.58f), striking);
-            float run = walking * (1 - Max(Max(vault, dart), Max(fall, hurt))) * (1 - cut.Power);
-            float gait = Sin(stride) * run;
-            float lift = Cos(stride);
-            float pace = gait * course.z;
-            float shift = Sin(stride + .32f) * run;
-            float tilt = -bank * (5 + 6 * run) - 3.8f * shift;
-            float sink = .085f * landing + .113f * dart + .06f * recoil + .29f * fall;
-            float y = HipHeight + .009f * breath - sink + run * (.037f - .089f * Sin(stride) * Sin(stride));
-            if (armed) y -= .041f * (1 - run) * (1 - fall);
-            y += cheer * cheer * .093f - .075f * cut.Load - cut.Drive * (.04f + .055f * cut.Extension);
-
-            Vector3 hips = new(.024f * shift + .038f * cut.Load * cut.Side, y, -.058f * recoil);
-            hips += cut.Axis * (cut.Drive * (.018f + .245f * cut.Extension) - .063f * cut.Load);
-            float hipYaw = -9 * pace + cut.Turn * .45f + cut.Spin + cut.Aim;
-            Quaternion pelvis = Quaternion.Euler(0, hipYaw, 0);
-            Joint(Bone.Hip).localPosition = hips;
-            Joint(Bone.Hip).localRotation = pelvis;
-
-            float pitch = 1.1f * breath + 12 * run * course.z + 48 * dart + 13 * vault + 9 * landing
-                - 25 * recoil - 72 * fall - 7 * cheer - 8 * cut.Load + (5 + 16 * cut.Extension) * cut.Drive;
-            float twist = cut.Turn + cut.Spin + cut.Aim + 11 * pace + 14 * recoil - 6 * bank;
-            float roll = tilt - 7 * run * course.x - 23 * dart + 13 * recoil + 18 * fall
-                + 9 * cut.Side * cut.Load - 6 * cut.Side * cut.Drive;
-            Quaternion coat = Quaternion.Euler(pitch, twist, roll);
-            Joint(Bone.Coat).localRotation = Quaternion.Inverse(pelvis) * coat;
-            float look = heading.x * (armed ? 14 : 20) * (1 - .75f * cut.Power);
-            float gaze = look + cut.Aim + cut.Spin + cut.Turn * .22f + bank * 10 + Sin(clock * 1.79f) * 3;
-            Quaternion face = Quaternion.Euler(2 + pitch * .32f - 6 * cheer - 7 * recoil + 7 * hurt,
-                gaze, 2.5f * Sin(clock * 2.15f + .6f) + roll * .3f + 10 * recoil);
-            Joint(Bone.Head).localRotation = Quaternion.Inverse(coat) * face;
-            float lid = Max(.055f, Ramp(.009f, .091f, blink) * (1 - .94f * fall) * (1 - .86f * recoil)
-                * (1 - .24f * cut.Load - .33f * dart));
-            for (int side = -1; side <= 1; side += 2)
+            bool hold = dt <= 0 && lastFlash >= 0;
+            float light = ReduceFlashes ? 0 : Clamp01(flash);
+            if (lastFlash != light)
             {
-                float flick = Pow(Max(0, Cos(clock * 2.24f + 2.2f * side)), 23) * Sin(clock * 24);
-                var ear = Joint(side < 0 ? Bone.EarL : Bone.EarR);
-                ear.localRotation = Quaternion.Euler(-6 * run + 4 * gait * side - 25 * dart - 21 * recoil,
-                    side * (2 + 4 * breath + 7 * flick), side * (-3 * breath - 9 * flick - 22 * recoil - 14 * fall));
-                var eye = Joint(side < 0 ? Bone.EyeL : Bone.EyeR);
-                eye.localScale = new Vector3(1, lid, 1);
-                eye.localPosition = new Vector3(0, .032f, .005f * (1 - lid));
-
-                float footUp = Max(0, side * lift) * run;
-                Vector3 foot = new(side * (.148f * suit.Width + .019f), Ankle, side * (armed ? .109f : .025f));
-                foot += course * (side * gait * .254f);
-                foot.y += footUp * (.10f + .076f * footUp) + .09f * cheer * cheer;
-                foot.x += .039f * side * (cut.Load + dart);
-                foot.z += side * (.15f * dart + .2f * vault);
-                foot.y += vault * (side < 0 ? .16f : .072f);
-                foot.z += .144f * fall;
-                foot = Quaternion.Euler(0, cut.Spin + cut.Aim, 0) * foot
-                    + cut.Axis * (.13f * side * cut.Drive + .145f * cut.Extension * cut.Drive);
-                Vector3 socket = hips + pelvis * new Vector3(.136f * side * suit.Width, 0, 0);
-                Vector3 knee = pelvis * new Vector3(.29f * side, 0, 1);
-                Bone thigh = side < 0 ? Bone.ThighL : Bone.ThighR;
-                Quaternion shin = Bend(thigh, pelvis, foot - socket, knee, Leg);
-                var shoe = Quaternion.Euler(28 * footUp + vault * (12 - 20 * side) - 16 * fall,
-                    9 * side + 17 * run * course.x + cut.Spin + cut.Aim, 0);
-                Joint(side < 0 ? Bone.BootL : Bone.BootR).localRotation = Quaternion.Inverse(shin) * shoe;
-
-                Vector3 shoulder = hips + coat * new Vector3(suit.Shoulder * side, .409f, 0);
-                Vector3 hand = new(side * (.077f + .033f * run), -.415f + .105f * run, .068f - side * pace * .297f);
-                if (armed && side > 0)
-                    hand = new Vector3(.075f, -.201f + .017f * breath, .294f - .07f * pace);
-                else if (armed)
-                    hand += new Vector3(-.052f, .073f, -.115f);
-                hand += new Vector3(.18f * side, .31f, -.18f * side) * vault;
-                hand = Vector3.Lerp(hand, new Vector3(.164f * side, -.158f, -.33f * side), dart);
-                hand = Vector3.Lerp(hand, new Vector3(.314f * side, -.135f, .22f), recoil);
-                hand = Vector3.Lerp(hand, new Vector3(.212f * side, -.13f, .27f), fall);
-                if (applause > 0)
-                    hand = Vector3.Lerp(hand, new Vector3(side * (.309f - .098f * cheer),
-                        .248f + .125f * cheer, .109f), applause);
-                hand = coat * hand;
-                if (striking)
-                    hand = cut.Swing(shoulder, hand, coat, side);
-
-                Bone sleeve = side < 0 ? Bone.SleeveL : Bone.SleeveR;
-                var outward = coat * new Vector3(.75f * side, -.64f, -.76f);
-                Quaternion cuff = Bend(sleeve, coat, hand, outward, Arm);
-                if (side > 0 && armed)
-                {
-                    Vector3 grip = Root.InverseTransformPoint(weapon.position);
-                    Quaternion sword = cut.Blade(grip, breath, dart, recoil, fall, cheer, suit.Point);
-                    weapon.localRotation = Quaternion.Inverse(cuff) * sword;
-                }
-            }
-
-            Flow(breath, gait, run + dart, cut, recoil, fall);
-            if (weapon.gameObject.activeSelf != armed) weapon.gameObject.SetActive(armed);
-            if (lastFlash != flash)
-            {
-                lastFlash = flash;
-                flashBlock.SetFloat(FlashId, Clamp01(flash));
+                lastFlash = light;
+                flashBlock.SetFloat(FlashId, light);
                 body.SetPropertyBlock(flashBlock);
                 steel.SetPropertyBlock(flashBlock);
             }
+            if (hold) return;
+            clock += dt;
+            float p = Clamp01(phase);
+            bool dodging = action == "dodge";
+            bool striking = action is "attack" or "reverse" or "thrust" or "counter" or "spin";
+            bool changed = action != lastAction;
+            lastAction = action;
+            actionTime = changed ? dt : Min(1, actionTime + dt);
+            // Blend only the entrance. A strike must reach its authored pose on the contact tick.
+            float carry = (1 - Ramp(0, .091f, actionTime)) * Exp(-31 * dt);
+            if (striking) carry *= 1 - Ramp(.10f, .27f, p);
+            if (action == "hurt" || action == "down") carry *= .52f;
+
+            Vector3 v = Root.InverseTransformDirection(worldVelocity);
+            v.y = 0;
+            float speed = v.magnitude;
+            Vector3 travel = speed > .05f ? v / speed : course;
+            Vector3 heading = Root.forward;
+            if (dt > 0)
+            {
+                float turn = Vector3.Cross(previousHeading, heading).y / dt;
+                bank = Lerp(bank, Clamp(turn / 6, -1, 1), 1 - Exp(-12 * dt));
+                // Filter in world space so a pivot doesn't rotate the stored momentum.
+                var force = Vector3.ClampMagnitude((worldVelocity - lastVelocity) / (dt * 32), 1);
+                worldAcceleration = Vector3.Lerp(worldAcceleration, force, 1 - Exp(-17 * dt));
+                float slowing = (lastVelocity.magnitude - speed) / dt;
+                float load = action == "idle" ? Ramp(6, 38, slowing) * Ramp(.6f, 3, lastVelocity.magnitude) : 0;
+                bracing = Lerp(bracing, load, 1 - Exp(-dt * (load > bracing ? 23 : 10)));
+            }
+            Vector3 acceleration = Root.InverseTransformDirection(worldAcceleration);
+            acceleration.y = 0;
+            previousHeading = heading;
+            lastVelocity = worldVelocity;
+            course = Vector3.Lerp(course, travel, 1 - Exp(-25 * dt));
+            if (dodging)
+                dodgeAxis = changed ? travel : Vector3.Lerp(dodgeAxis, travel, 1 - Exp(-24 * dt));
+            else
+                dodgeAxis = Vector3.Lerp(dodgeAxis, travel, 1 - Exp(-16 * dt));
+
+            bool landed = airborne && action == "idle";
+            airborne = action == "jump";
+            landing = landed ? 1 : MoveTowards(landing, 0, 5.7f * dt);
+            float compression = landing * landing;
+            float tuck = airborne ? Ramp(.035f, .39f, p) * (1 - Ramp(.54f, .94f, p)) : 0;
+            float rise = airborne ? Ramp(0, .12f, p) * (1 - Ramp(.14f, .39f, p)) : 0;
+            float reach = airborne ? Ramp(.58f, .93f, p) : 0;
+            float brake = dodging ? Ramp(0, .105f, p) * (1 - Ramp(.13f, .37f, p)) : 0;
+            float dart = dodging ? Ramp(.035f, .26f, p) * (1 - Ramp(.55f, .97f, p)) : 0;
+            float recover = dodging ? Ramp(.53f, .72f, p) * (1 - Ramp(.76f, 1, p)) : 0;
+            float hurt = action == "hurt" ? Ramp(0, .13f, p) * (1 - Ramp(.19f, .95f, p)) : 0;
+            float fall = action == "down" ? Ramp(.025f, .62f, p) : 0;
+            stagger = Max(hurt, stagger * Exp(-15 * dt));
+            float recoil = Max(stagger, Clamp01(flash * 1.17f)) * (1 - fall);
+            guard = MoveTowards(guard, armed ? 1 : 0, 9 * dt);
+            applause = MoveTowards(applause, action == "cheer" ? 1 : 0, dt * 6.4f);
+            float cheer = applause * (.52f + .48f * Sin(clock * 8.5f));
+            float breath = Sin(clock * 2.95f);
+            talking = MoveTowards(talking, action == "talk" ? 1 : 0, dt * 6);
+            float gesture = talking * (.68f + .32f * Sin(clock * 5.7f));
+            float syllable = talking * Ramp(-.85f, -.34f, Sin(clock * 4.7f))
+                * (.53f + .47f * Sin(clock * 23 + .8f * Sin(clock * 7)));
+
+            Vector3 goal = targetWorld.HasValue ? Root.InverseTransformPoint(targetWorld.Value) : new Vector3(0, 1, 1.58f);
+            var cut = new Cut(action, p, suit.Role, goal, striking);
+            bool groundMotion = action is "idle" or "attack" or "reverse" or "thrust" or "counter" or "spin" or "talk";
+            AdvanceStride(dt, speed, groundMotion);
+            float run = Max(walking, .70f * pivot) * (1 - Max(Max(brake, Max(dart, recover)), Max(fall, recoil)))
+                * (1 - .88f * cut.Power) * (airborne ? 0 : 1);
+            float gait = -Sin(2 * PI * stride) * run;
+            float shift = -Cos(2 * PI * stride) * run;
+            float exertion = run * Clamp01(gaitSpeed / Footwork.DuelSpeed);
+            float brace = bracing * (1 - cut.Power) * (1 - Max(dart, recoil));
+            float effort = Max(run, brace) * (armed ? .68f : 1);
+            float lowerTurn = legAngle * (1 - cut.Power) * (1 - Max(dart, recoil));
+            var track = Quaternion.Euler(0, lowerTurn, 0);
+            var travelAxis = Quaternion.Inverse(track) * course;
+            float pace = gait * travelAxis.z;
+            float idleShift = Sin(clock * 1.63f);
+            float stance = guard * (1 - .67f * run) * (1 - fall);
+
+            float y = HipHeight + .009f * breath - .038f * stance
+                - run * (.025f + .018f * Cos(4 * PI * stride)) - .033f * exertion - .046f * brace
+                - .073f * compression - .085f * brake - .126f * dart - .021f * recover - .067f * recoil
+                - .306f * fall - .054f * cut.Load - cut.Drive * (.024f + .050f * cut.Extension)
+                + .049f * cheer * cheer + .021f * rise - .021f * tuck;
+            var hips = new Vector3(.022f * shift + .012f * idleShift * (1 - run)
+                + .033f * cut.Side * cut.Load + .132f * fall, y, -.067f * recoil - .158f * fall);
+            hips += cut.Axis * (cut.Drive * (.034f + .168f * cut.Extension) - .074f * cut.Load)
+                + dodgeAxis * (.068f * dart - .040f * brake) + acceleration * (.043f * effort);
+            float hipYaw = lowerTurn + 9 * pace + cut.Turn * .44f
+                + cut.Spin + cut.Aim * .51f - 16 * dodgeAxis.x * dart + 23 * fall;
+            Quaternion pelvis = Quaternion.Euler(0, hipYaw, 0);
+            float pitch = 1.7f * breath + 12 * exertion * course.z + 11 * acceleration.z * effort
+                + 34 * dart * dodgeAxis.z + 13 * dart + 15 * tuck - 10 * rise + 12 * compression
+                - 24 * recoil - 70 * fall - 8 * cheer - 11 * cut.Load + (7 + 14 * cut.Extension) * cut.Drive;
+            float twist = cut.Turn + cut.Spin + cut.Aim - 8 * pace + .35f * lowerTurn
+                + lead * .36f * (1 - cut.Power) + 12 * recoil + 24 * fall;
+            float roll = -bank * (4 + 5 * run) - 2.6f * shift - 8 * exertion * course.x
+                - 8 * acceleration.x * effort - 38 * dart * dodgeAxis.x - 10 * dart + 14 * recoil + 30 * fall
+                + 12 * cut.Side * cut.Load - 9 * cut.Side * cut.Drive;
+            Quaternion coat = Quaternion.Euler(pitch, twist, roll);
+
+            float look = targetWorld.HasValue && action != "cheer" ? Clamp(Atan2(goal.x, goal.z) * Rad2Deg, -53, 53)
+                : lead + 4 * idleShift;
+            neckYaw = MoveTowards(neckYaw, look, 505 * dt);
+            float gaze = neckYaw;
+            // Keep both ears and the near eye readable in the side-on duel camera.
+            gaze += heading.x * (armed ? 16 : 20) * (1 - .75f * cut.Power);
+            // The head leads the preparation, then follows the body through the turn.
+            gaze = gaze * (1 - .82f * Abs(Sin(cut.Spin * .5f * Deg2Rad))) + cut.Spin
+                + cut.Turn * .14f + bank * 3;
+            Quaternion face = Quaternion.Euler(2 + pitch * .31f - 6 * cheer - 10 * recoil + 7 * hurt - 16 * fall
+                + 5 * gesture * Sin(clock * 8) - 3 * syllable + 6 * cut.Load,
+                gaze, 2.8f * Sin(clock * 2.15f + .6f) + roll * .39f + 9 * recoil
+                + 6 * gesture * Sin(clock * 3) - 8 * cheer);
+            if (carry > 0)
+            {
+                var hip = Joint(Bone.Hip);
+                Quaternion oldPelvis = hip.localRotation;
+                Quaternion oldCoat = oldPelvis * Joint(Bone.Coat).localRotation;
+                hips = Vector3.Lerp(hips, hip.localPosition, carry);
+                pelvis = Quaternion.Slerp(pelvis, oldPelvis, carry);
+                coat = Quaternion.Slerp(coat, oldCoat, carry);
+                face = Quaternion.Slerp(face, oldCoat * Joint(Bone.Head).localRotation, carry);
+            }
+
+            Vector3 footL = Foot(-1, stride, track, run, stance, cut, dart, brake, recover,
+                rise, tuck, reach, recoil, fall, cheer, out Quaternion shoeL);
+            Vector3 footR = Foot(1, Repeat(stride + .5f, 1), track, run, stance, cut, dart, brake, recover,
+                rise, tuck, reach, recoil, fall, cheer, out Quaternion shoeR);
+            leftFoot = carry > 0 ? Vector3.Lerp(footL, leftFoot, carry) : footL;
+            rightFoot = carry > 0 ? Vector3.Lerp(footR, rightFoot, carry) : footR;
+            Vector3 socketL = pelvis * new Vector3(-.136f * suit.Width, 0, 0);
+            Vector3 socketR = -socketL;
+            if (groundMotion)
+            {
+                if (cut.Power > 0)
+                {
+                    float limit = Min(HipLimit(hips + socketL, leftFoot), HipLimit(hips + socketR, rightFoot));
+                    hips.y -= Clamp(hips.y - limit, 0, .04f) * cut.Power;
+                }
+                leftFoot = ReachableFoot(hips + socketL, leftFoot, pelvis, -1);
+                rightFoot = ReachableFoot(hips + socketR, rightFoot, pelvis, 1);
+                SeparateBoots(pelvis);
+            }
+            else
+            {
+                float limit = Min(HipLimit(hips + socketL, leftFoot), HipLimit(hips + socketR, rightFoot));
+                hips.y = Min(hips.y, limit);
+            }
+
+            Joint(Bone.Hip).localPosition = hips;
+            Joint(Bone.Hip).localRotation = pelvis;
+            Joint(Bone.Coat).localRotation = Quaternion.Inverse(pelvis) * coat;
+            Joint(Bone.Head).localRotation = Quaternion.Inverse(coat) * face;
+            Legs(-1, leftFoot, shoeL, hips + socketL, pelvis);
+            Legs(1, rightFoot, shoeR, hips + socketR, pelvis);
+
+            Express(dt, cut, dart, rise, compression, recoil, fall, cheer, syllable);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool left = side < 0;
+                float flick = Ramp(.90f, .998f, Cos(clock * 2.09f + 2.1f * side)) * Sin(clock * 24);
+                var ear = Joint(left ? Bone.EarL : Bone.EarR);
+                Quaternion ears = Quaternion.Euler(-9 * exertion + 5 * gait * side - 28 * dart - 27 * recoil
+                    + 9 * rise - 11 * cut.Load - 14 * compression + 9 * cheer,
+                    side * (2 + 4 * breath + 8 * flick) - 8 * bank,
+                    side * (-3 * breath - 11 * flick - 20 * recoil - 16 * fall + 7 * cut.Load + 8 * cheer)
+                    + 10 * syllable);
+                ear.localRotation = Quaternion.Slerp(ear.localRotation, ears, 1 - Exp(-23 * dt));
+
+                Vector3 shoulder = hips + coat * new Vector3(suit.Shoulder * side, .409f, 0);
+                float swing = side * pace;
+                var hand = new Vector3(side * (.084f + .016f * run) - .055f * gait * course.x,
+                    -.421f + .113f * exertion + .081f * Max(0, swing) + .058f * brace,
+                    .052f + swing * (.183f + .084f * exertion) - .104f * acceleration.z * effort);
+                var ready = left ? new Vector3(-.149f, -.315f, -.043f - .103f * pace)
+                    : new Vector3(.074f, -.218f + .018f * breath, .285f + .055f * pace);
+                hand = Vector3.Lerp(hand, ready, guard);
+                if (talking > 0 && side * heading.x >= 0)
+                    hand = Vector3.Lerp(hand, new Vector3(side * .12f, -.03f, .35f), gesture);
+                hand += new Vector3(.168f * side, .275f, -.14f * side) * tuck
+                    + new Vector3(.079f * side, .183f, .19f) * rise
+                    + new Vector3(.094f * side, .063f, .14f) * reach;
+                hand = Vector3.Lerp(hand, new Vector3(.148f * side, -.131f, -.245f * side), Max(dart, .62f * brake));
+                hand = Vector3.Lerp(hand, new Vector3(.299f * side, -.098f, .237f), recoil);
+                hand = Vector3.Lerp(hand, new Vector3(.256f * side, -.109f, .226f), fall);
+                if (applause > 0)
+                    hand = Vector3.Lerp(hand, new Vector3(side * (.319f - .089f * cheer),
+                        .235f + .147f * cheer + .032f * side * Sin(clock * 8.5f + .8f), .116f), applause);
+                hand = coat * hand;
+                if (striking) hand = cut.Swing(shoulder, hand, coat, side);
+                if (carry > 0) hand = Vector3.Lerp(hand, left ? leftHand : rightHand, carry);
+                if (left) leftHand = hand;
+                else rightHand = hand;
+
+                Bone sleeve = left ? Bone.SleeveL : Bone.SleeveR;
+                Quaternion cuff = Bend(sleeve, coat, hand, coat * new Vector3(.76f * side, -.67f, -.76f), Arm);
+                if (!left && armed)
+                {
+                    Vector3 grip = Root.InverseTransformPoint(weapon.position);
+                    Quaternion sword = cut.Blade(grip, breath, dart, recoil, fall, cheer, suit.Point);
+                    lastSword = carry > 0 && weapon.gameObject.activeSelf
+                        ? Quaternion.Slerp(sword, lastSword, carry) : sword;
+                    weapon.localRotation = Quaternion.Inverse(cuff) * lastSword;
+                }
+            }
+
+            if (suit.Role == Cat.Cupcake)
+            {
+                var jewel = Joint(Bone.Pendant);
+                var swing = Quaternion.Euler(24 * acceleration.z + 6 * gait, 0, -18 * acceleration.x + 6 * breath);
+                var upright = Quaternion.Inverse(face * Joint(Bone.EarL).localRotation) * swing;
+                jewel.localRotation = Quaternion.Slerp(jewel.localRotation, upright, 1 - Exp(-13 * dt));
+            }
+            Flow(dt, breath, gait, exertion + .79f * dart + .32f * tuck, cut, recoil, fall);
+            if (weapon.gameObject.activeSelf != armed) weapon.gameObject.SetActive(armed);
+        }
+
+        void Express(float dt, Cut cut, float dart, float rise, float compression, float recoil,
+            float fall, float cheer, float syllable)
+        {
+            float focus = Max(.28f * guard, Max(cut.Power, dart)) * (1 - Max(fall, applause));
+            float joy = Ramp(.56f, .89f, cheer);
+            float blink = Abs(Repeat(clock + .11f, 3.65f) - 1.825f);
+            float close = (1 - Ramp(.018f, .098f, blink)) * (1 - focus);
+            close = Max(close, Max(fall, Max(joy, Ramp(.32f, .88f, recoil))));
+            float lid = (1 - .42f * focus - .32f * compression + .11f * rise) * (1 - close);
+            // A curved, inked lid replaces the iris on the last frames of a blink.
+            Joint(Bone.Lids).localPosition = Vector3.back * (.046f * (1 - Ramp(.58f, .87f, close)));
+
+            float jaw = Max(syllable, Max(.66f * applause + .34f * cheer, .59f * cut.Drive));
+            jaw = Max(jaw, Max(.55f * recoil, .32f * rise)) * (1 - fall);
+            if (suit.Smiling) jaw = Max(jaw, .84f * (1 - talking));
+            var mouth = Joint(Bone.Mouth);
+            mouth.localScale = new Vector3(.78f + .22f * jaw, Max(.02f, jaw), 1);
+            mouth.localPosition = suit.Rig[(int)Bone.Mouth].Offset - Vector3.forward * (.047f * (1 - Ramp(0, .47f, jaw)));
+            Joint(Bone.Chin).localPosition = Vector3.down * (.035f * jaw);
+
+            float ease = 1 - Exp(-32 * dt);
+            float width = 1.29f - .66f * focus + .31f * rise + .18f * talking;
+            float browLift = .022f * (rise + cheer) + .028f * recoil - .037f * focus + .012f * talking + .01f * syllable;
+            float accent = .013f * talking * Sin(clock * 4);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool left = side < 0;
+                var browId = left ? Bone.BrowL : Bone.BrowR;
+                var brow = Joint(browId);
+                float lift = browLift + side * accent;
+                float tilt = side * (25 * focus - 18 * recoil - 10 * fall - 9 * cheer);
+                // Move and rotate along the rounded forehead instead of lifting the brow off the face.
+                var axis = new Vector3(side * .36f, .53f, 1).normalized;
+                var pos = suit.Rig[(int)browId].Offset + new Vector3(0, lift, -.56f * lift);
+                brow.SetLocalPositionAndRotation(Vector3.Lerp(brow.localPosition, pos, ease),
+                    Quaternion.Slerp(brow.localRotation, Quaternion.AngleAxis(tilt, axis), ease));
+
+                if (left && suit.Role == Cat.Bruma) continue;
+                var eye = Joint(left ? Bone.EyeL : Bone.EyeR);
+                eye.localScale = new Vector3(1, Max(.04f, lid), 1);
+                // Keep the upper liner above the curved cheek as the eyes narrow.
+                eye.localPosition = new Vector3(0, .032f, .034f * (1 - lid) - .076f * Ramp(.68f, .92f, close));
+                var pupil = Joint(left ? Bone.PupilL : Bone.PupilR);
+                pupil.localScale = new Vector3(Lerp(pupil.localScale.x, width, ease), 1, 1);
+            }
+        }
+
+        Vector3 Foot(int side, float cycle, Quaternion track, float run, float stance, Cut cut, float dart, float brake,
+            float recover, float rise, float tuck, float reach, float recoil, float fall, float cheer, out Quaternion shoe)
+        {
+            // Zero phase is mid-stance, when the pelvis passes over the supporting ankle.
+            float t = Repeat(cycle + supportTime * .5f, 1);
+            float swing = Clamp01((t - supportTime) / (1 - supportTime));
+            float lift = Max(0, Sin(PI * swing));
+            // Match ground speed on either side of contact. Roll through the toe,
+            // take the boot under the body, then open the knee for the next step.
+            float endSpeed = (1 - supportTime) / (PI * supportTime);
+            float travel = t < supportTime ? 1 - 2 * t / supportTime
+                : -Cos(PI * swing) - Lerp(endSpeed, .19f, Ramp(0, .12f, Min(swing, 1 - swing))) * Sin(2 * PI * swing);
+            float toe = lift * Lerp(36, -17, Ramp(.22f, .77f, swing)) * run;
+            float riseHeight = (.066f + .048f * Clamp01(gaitSpeed / 4)) * lift * run
+                + cut.Pivot * (side > 0 ? .082f : .011f);
+            float dodgeLead = side * (.103f * dodgeAxis.x + .117f * dodgeAxis.z);
+            float step = cut.Step * (side < 0 ? -.061f : .135f + .083f * cut.Extension);
+            float width = .148f * suit.Width + .018f + .026f * brake + .036f * fall;
+            width += .032f * run * Abs(course.x);
+            var foot = new Vector3(side * width,
+                Ankle + riseHeight + tuck * (side < 0 ? .156f : .096f) + .026f * cheer * cheer,
+                side * (.019f + .088f * stance) + side * .105f * tuck + .138f * fall + .049f * reach);
+            foot = track * foot + course * (swingWidth * travel * run)
+                + dodgeAxis * (dodgeLead * (dart + .55f * recover) - .044f * brake);
+            foot.y += .126f * dart * Ramp(.01f, .16f, -dodgeLead) + side * .020f * rise;
+            foot.z -= recoil * (side < 0 ? .076f : .017f);
+            float turn = cut.FootYaw + cut.Aim * .43f;
+            foot = Quaternion.Euler(0, turn, 0) * foot + cut.Axis * step;
+            float toeAngle = toe + tuck * (14 - 19 * side) + rise * (10 + 7 * side) - 10 * reach
+                + 16 * dart * Ramp(.01f, .14f, -dodgeLead) - 15 * fall;
+            // Offset the ankle for the toe or heel below the neutral sole when the boot tilts.
+            foot.y += (Max(0, toeAngle) * .200f - Min(0, toeAngle) * .102f) * Deg2Rad * (1 - fall);
+            shoe = track * Quaternion.Euler(toeAngle, (8 - 4 * run) * side + turn, 8 * fall);
+            ref Support support = ref (side < 0 ? ref leftSupport : ref rightSupport);
+            bool plant = t < supportTime && run > .22f && cut.Power < .08f && !airborne && lastAction != "dodge";
+            Plant(ref support, ref foot, ref shoe, plant, Ramp(.22f, .68f, run), swing);
+            return foot;
+        }
+
+        static float HipLimit(Vector3 socket, Vector3 foot)
+        {
+            float x = socket.x - foot.x, z = socket.z - foot.z;
+            const float length = 2 * Leg - .005f;
+            return foot.y + Sqrt(Max(.020f, length * length - x * x - z * z));
+        }
+
+        void Legs(int side, Vector3 foot, Quaternion shoe, Vector3 socket, Quaternion pelvis)
+        {
+            Bone thigh = side < 0 ? Bone.ThighL : Bone.ThighR;
+            Quaternion shin = Bend(thigh, pelvis, foot - socket, pelvis * new Vector3(.31f * side, 0, 1), Leg);
+            Joint(side < 0 ? Bone.BootL : Bone.BootR).localRotation = Quaternion.Inverse(shin) * shoe;
         }
 
         Quaternion Bend(Bone first, Quaternion parent, Vector3 reach, Vector3 pole, float length)
         {
-            var direct = reach.normalized;
-            float half = Min(length, reach.magnitude * .5f);
+            float distance = reach.magnitude;
+            Vector3 direct = distance > .0001f ? reach / distance : Vector3.down;
+            float half = Min(length, distance * .5f);
             Vector3 bend = Vector3.ProjectOnPlane(pole, direct).normalized * Sqrt(Max(0, length * length - half * half));
             var upper = Quaternion.FromToRotation(Vector3.down, direct * half + bend);
             var lower = Quaternion.FromToRotation(Vector3.down, direct * half - bend);
@@ -226,19 +434,28 @@ namespace Mare
             return lower;
         }
 
-        void Flow(float breath, float gait, float rush, Cut cut, float recoil, float fall)
+        void Flow(float dt, float breath, float gait, float rush, Cut cut, float recoil, float fall)
         {
+            float motion = rush + .57f * cut.Drive - .28f * recoil - .58f * bracing;
+            float turn = bank + .026f * cut.Turn + .44f * dodgeAxis.x * rush;
+            tailDrag = Lerp(tailDrag, motion, 1 - Exp(-15 * dt));
+            tailTurn = Lerp(tailTurn, turn, 1 - Exp(-11 * dt));
+            scarfDrag = Lerp(scarfDrag, tailDrag, 1 - Exp(-11 * dt));
+            scarfTurn = Lerp(scarfTurn, tailTurn, 1 - Exp(-8 * dt));
             float t = clock * 3.52f;
-            Joint(Bone.Tail).localRotation = Quaternion.Euler(5 * breath - 14 * rush + 14 * recoil,
-                14 * Sin(t) - 13 * bank - 19 * cut.Side * cut.Load - 8 * gait + 35 * fall, 4 * gait);
-            Joint(Bone.Bend).localRotation = Quaternion.Euler(11 * Sin(t - .8f) - 14 * rush,
-                14 * Cos(t - .55f), 13 * Sin(t - .9f) - 12 * recoil);
-            Joint(Bone.Curl).localRotation = Quaternion.Euler(15 * Sin(t - 1.6f), 13 * Cos(t - 1), 21 * Cos(t - 1.4f));
+            Joint(Bone.Tail).localRotation = Quaternion.Euler(6 * breath - 18 * tailDrag + 8 * recoil - 9 * fall,
+                13 * Sin(t) - 19 * tailTurn - 8 * gait + 28 * fall, 5 * gait);
+            Joint(Bone.Bend).localRotation = Quaternion.Euler(12 * Sin(t - .82f) - 16 * scarfDrag,
+                15 * Cos(t - .55f) - 10 * scarfTurn, 14 * Sin(t - .94f) - 10 * recoil);
+            Joint(Bone.Curl).localRotation = Quaternion.Euler(15 * Sin(t - 1.62f) + 9 * tailDrag,
+                17 * Cos(t - 1.12f) - 13 * scarfTurn, 19 * Cos(t - 1.45f));
             float wave = clock * 5.9f;
-            Joint(Bone.Knot).localRotation = Quaternion.Euler(5 * Sin(wave) + 9 * rush + 9 * cut.Drive + 84 * fall,
-                -12 * bank + 6 * gait + 12 * cut.Side * cut.Drive, 4 * breath);
-            Joint(Bone.Scarf).localRotation = Quaternion.Euler(9 * Sin(wave - .87f) + 7 * rush, 9 * Cos(t), 9 * gait);
-            Joint(Bone.Fringe).localRotation = Quaternion.Euler(12 * Sin(wave - 1.66f), 12 * Cos(t - .8f), 11 * breath);
+            Joint(Bone.Knot).localRotation = Quaternion.Euler(5 * Sin(wave) + 13 * tailDrag + 70 * fall,
+                -16 * tailTurn + 8 * gait, 5 * breath);
+            Joint(Bone.Scarf).localRotation = Quaternion.Euler(9 * Sin(wave - .87f) + 14 * scarfDrag,
+                9 * Cos(t) - 13 * scarfTurn, 8 * gait);
+            Joint(Bone.Fringe).localRotation = Quaternion.Euler(12 * Sin(wave - 1.66f) + 9 * scarfDrag,
+                12 * Cos(t - .8f) - 13 * scarfTurn, 11 * breath);
         }
 
         static float Ramp(float a, float b, float value)
@@ -249,11 +466,11 @@ namespace Mare
 
         readonly struct Cut
         {
-            public readonly float Side, Power, Load, Drive, Turn, Spin, Aim, Extension;
+            public readonly float Side, Power, Load, Drive, Turn, Spin, Aim, Extension, Step, FootYaw, Pivot;
             public readonly Vector3 Axis;
-            readonly float wind, release, follow, settle, windYaw, windPitch, endYaw, endPitch;
+            readonly float wind, release, follow, settle, windYaw, windPitch, endYaw, endPitch, bladeTurn;
             readonly Vector3 target;
-            readonly bool thrust;
+            readonly bool thrust, whirl;
 
             public Cut(string action, float p, Cat role, Vector3 goal, bool striking)
             {
@@ -261,30 +478,35 @@ namespace Mare
                 Axis = Vector3.forward;
                 if (!striking) return;
                 thrust = action == "thrust";
-                bool whirl = action == "spin";
+                whirl = action == "spin";
                 Side = action is "reverse" or "counter" ? -1 : 1;
                 (windYaw, windPitch, endYaw, endPitch) = action switch
                 {
-                    "reverse" => (-59, 53, 101, -16),
-                    "counter" => (-38, 63, 87, -22),
-                    "thrust" => (-4, 2, -10, -6),
-                    "spin" => (82, 12, -118, 6),
-                    _ => (87, 62, -94, -14)
+                    "reverse" => (-65, 54, 107, -20),
+                    "counter" => (-28, 74, 80, -29),
+                    "thrust" => (2, 5, -8, -6),
+                    "spin" => (91, 20, 0, 0),
+                    _ => (82, 65, -101, -20)
                 };
-                wind = Ramp(0, .264f, p);
-                release = Ramp(.316f, .42f, p);
-                follow = Ramp(.42f, thrust ? .61f : .562f, p);
-                settle = Ramp(.63f, 1, p);
+                // Duel's warning reaches .38 and the strike resolves at .42 for every pattern.
+                wind = Ramp(0, whirl ? .217f : .246f, p);
+                release = Ramp(thrust ? .343f : .320f, .42f, p);
+                follow = Ramp(thrust ? .467f : .42f, thrust ? .656f : .598f, p);
+                settle = Ramp(whirl ? .69f : .62f, 1, p);
                 Power = wind * (1 - settle);
                 Load = Power * (1 - release);
-                Drive = release * (1 - Ramp(.48f, .91f, p));
-                Turn = (thrust ? -15 : 32 * Side) * Load - Side * 37 * follow * (1 - settle)
-                    - 32 * release * (1 - follow);
-                Spin = whirl ? -360 * Ramp(.084f, .42f, p) : 0;
-                float limit = whirl ? 180 : thrust ? (role == Cat.Bento ? 27 : 44) : Side < 0 ? 105 : 67;
+                Drive = release * (1 - Ramp(thrust ? .49f : .44f, .90f, p));
+                Step = Ramp(.253f, .42f, p) * (1 - Ramp(.59f, .98f, p)) * (thrust ? 1 : .7f);
+                Turn = (thrust ? -24 : 37 * Side) * Load
+                    - (thrust ? -16 : Side * 38) * follow * (1 - settle) - 23 * Side * release * (1 - follow);
+                Spin = whirl ? -360 * Ramp(.22f, .67f, p) : 0;
+                FootYaw = whirl ? -360 * Ramp(.28f, .65f, p) : Turn * .27f;
+                Pivot = whirl ? Ramp(.22f, .34f, p) * (1 - Ramp(.46f, .65f, p)) : 0;
+                bladeTurn = whirl ? -360 * Ramp(.42f, .689f, p) : 0;
+                float limit = whirl ? 180 : thrust ? (role == Cat.Bento ? 27 : 44) : Side < 0 ? 115 : 75;
                 float distance = new Vector2(goal.x, goal.z).magnitude;
                 float angle = Clamp(Atan2(goal.x, goal.z) * Rad2Deg, -limit, limit);
-                Aim = angle * Ramp(.235f, .42f, p) * (1 - settle);
+                Aim = angle * Ramp(.13f, .42f, p) * (1 - settle);
                 Axis = Quaternion.Euler(0, Aim, 0) * Vector3.forward;
                 target = Axis * Max(.55f, distance) + Vector3.up * Clamp(goal.y, .86f, 1.08f);
                 Extension = Ramp(.87f, 1.94f, distance);
@@ -292,16 +514,18 @@ namespace Mare
 
             public Vector3 Swing(Vector3 shoulder, Vector3 rest, Quaternion coat, int side)
             {
-                Vector3 draw = thrust ? new(-.02f, -.143f, .374f) : new(.202f * Side, .018f, .294f);
-                Vector3 arc = new(-.275f * Side, -.191f, thrust ? .37f : .249f);
+                Vector3 draw = thrust ? new(-.032f, -.183f, .159f)
+                    : new(.228f * Side, .055f, .185f);
+                Vector3 arc = thrust ? new(.032f, -.186f, .372f)
+                    : new(-.325f * Side, -.205f, .16f);
                 if (side < 0)
                 {
-                    draw = new Vector3(-.131f, -.245f, .23f);
-                    arc = new Vector3(-.193f, -.141f, -.348f);
+                    draw = new Vector3(-.157f, -.231f + .074f * Load, .193f);
+                    arc = new Vector3(-.219f, -.161f, -.321f);
                 }
                 Vector3 pulled = Vector3.Lerp(rest, coat * draw, wind);
-                Vector3 hand = Axis * (.255f + .788f * Extension) + Vector3.up * (.873f + .076f * Extension)
-                    + Vector3.Cross(Vector3.up, Axis) * .13f;
+                Vector3 hand = Axis * (.285f + .755f * Extension)
+                    + Vector3.up * (.880f + .071f * Extension) + Vector3.Cross(Vector3.up, Axis) * .135f;
                 Vector3 impact = side > 0 ? hand - shoulder : coat * arc;
                 Vector3 slash = Vector3.Lerp(pulled, impact, release);
                 return Vector3.Lerp(Vector3.Lerp(slash, coat * arc, follow), rest, settle);
@@ -309,17 +533,24 @@ namespace Mare
 
             public Quaternion Blade(Vector3 grip, float breath, float dart, float recoil, float fall, float cheer, Vector3 point)
             {
-                float yaw = 21 + 4 * breath + 93 * dart + 46 * recoil + 38 * fall;
-                float pitch = 42 + 3 * breath - 46 * dart + 12 * recoil - 45 * fall + 14 * cheer;
+                float yaw = 21 + 4 * breath + 87 * dart + 48 * recoil + 36 * fall;
+                float pitch = 43 + 3 * breath - 45 * dart + 14 * recoil - 49 * fall + 15 * cheer;
                 Quaternion guard = Quaternion.Euler(-pitch, yaw, 80);
                 if (wind == 0) return guard;
                 var raised = Quaternion.Euler(-windPitch, Spin + Aim + windYaw, 71 * Side);
-                var cut = Quaternion.LookRotation(target - grip) * Quaternion.Euler(0, 0, 78 * Side)
-                    * Quaternion.Inverse(Quaternion.LookRotation(point));
-                var crossed = Quaternion.Euler(-endPitch, Aim + endYaw, 54 * Side);
                 var blade = Quaternion.Slerp(guard, raised, wind);
-                blade = Quaternion.Slerp(blade, cut, release);
-                blade = Quaternion.Slerp(blade, crossed, follow);
+                if (release > 0)
+                {
+                    Vector3 aim = target - grip;
+                    if (aim.sqrMagnitude < .0001f) aim = Axis;
+                    var strike = Quaternion.LookRotation(aim) * Quaternion.Euler(0, 0, 78 * Side)
+                        * Quaternion.Inverse(Quaternion.LookRotation(point));
+                    blade = Quaternion.Slerp(blade, strike, release);
+                    if (whirl)
+                        blade = Quaternion.AngleAxis(bladeTurn, Vector3.up) * blade;
+                    else
+                        blade = Quaternion.Slerp(blade, Quaternion.Euler(-endPitch, Aim + endYaw, 55 * Side), follow);
+                }
                 return Quaternion.Slerp(blade, guard, settle);
             }
         }
@@ -348,11 +579,12 @@ namespace Mare
             public readonly float Width, Shoulder;
             public readonly Vector3 Point;
             readonly Color32 fur, marking, dark, coat, lining, sash, boots, iris;
-            readonly float ribbon, cheek;
+            readonly float ribbon, cheek, cheekFlare;
             bool Sailor => Role is Cat.Tito or Cat.Pingo or Cat.Sailor;
             bool Officer => Role is Cat.Cupcake or Cat.Bento or Cat.Bruma;
             bool Tabby => Role is Cat.Tito or Cat.Pingo or Cat.Balu or Cat.Farofa or Cat.Ginger or Cat.Beanie;
             bool Beard => Role is Cat.Bruma or Cat.Bento;
+            public bool Smiling => Role is Cat.Tito or Cat.Pingo or Cat.Ginger or Cat.Beanie or Cat.Snow;
 
             public Costume(Cat role)
             {
@@ -373,7 +605,7 @@ namespace Mare
                     Cat.Beanie => ("Beanie", 0x9AA4B3, 0xF2E5DA, 0x4F526A, 0x296D60, 0xABDDB2, 0xE8703A, 0x574139, 0xECB848, 1.14f),
                     Cat.Patch => ("Patch", 0xEAC092, 0xFFF2D9, 0x733C34, 0x393C71, 0xEB935D, 0xF16E8F, 0x4B2943, 0x7CCFBA, 1.01f),
                     Cat.Snow => ("Snow", 0xFFF2E1, 0xFFEBE3, 0xC48988, 0x815DAC, 0xEBB4B1, 0xF7BE52, 0x4D3D6E, 0x7BB5DD, .92f),
-                    _ => ("Cupcake", 0xFFE9C8, 0xF88932, 0x372C43, 0x233E64, 0xED9E3D, 0x0DBFB7, 0x522F41, 0x90DB52, 1f)
+                    _ => ("Cupcake", 0xFFF9F2, 0xBE885C, 0x4A302E, 0x233E64, 0xED9E3D, 0x0DBFB7, 0x522F41, 0x319CFA, 1f)
                 };
                 var (name, a, b, c, d, e, f, h, i, width) = look;
                 Name = name; Width = width;
@@ -381,6 +613,11 @@ namespace Mare
                     (C((uint)a), C((uint)b), C((uint)c), C((uint)d), C((uint)e), C((uint)f), C((uint)h), C((uint)i));
                 Shoulder = .265f * Width;
                 cheek = .398f + .127f * (Width - 1);
+                cheekFlare = role switch
+                {
+                    Cat.Cupcake => .09f, Cat.Bruma => .065f, Cat.Lila => .045f,
+                    Cat.Balu => .16f, Cat.Bento => .13f, _ => .06f
+                };
                 ribbon = role switch { Cat.Cupcake => 1, Cat.Lila => .81f, Cat.Bruma => .68f, Cat.Balu => .51f, _ => 0 };
                 Point = role switch
                 {
@@ -422,6 +659,9 @@ namespace Mare
                     bool l = side < 0;
                     Add(l ? Bone.EarL : Bone.EarR, l ? "Left ear" : "Right ear", Bone.Head, new(.232f * side, .131f, 0));
                     Add(l ? Bone.EyeL : Bone.EyeR, l ? "Left eye" : "Right eye", Bone.Head, new(0, .032f, 0));
+                    Add(l ? Bone.BrowL : Bone.BrowR, l ? "Left brow" : "Right brow", Bone.Head, Front(side * .15f, .137f));
+                    Add(l ? Bone.PupilL : Bone.PupilR, l ? "Left pupil" : "Right pupil",
+                        l ? Bone.EyeL : Bone.EyeR, new(side * .136f, 0, 0));
                     var sleeve = l ? Bone.SleeveL : Bone.SleeveR;
                     Add(sleeve, l ? "Left sleeve" : "Right sleeve", Bone.Coat, new(side * Shoulder, .409f, 0));
                     Add(l ? Bone.CuffL : Bone.CuffR, l ? "Left cuff" : "Right cuff", sleeve, Vector3.down * Arm);
@@ -437,6 +677,10 @@ namespace Mare
                 Add(Bone.Knot, "Knot", Bone.Coat, new(-.201f, .551f, -.148f));
                 Add(Bone.Scarf, "Scarf", Bone.Knot, new Vector3(-.148f, .014f, -.301f) * ribbon);
                 Add(Bone.Fringe, "Scarf end", Bone.Scarf, new Vector3(-.136f, -.047f, -.232f) * ribbon);
+                Add(Bone.Lids, "Closed lids", Bone.Head, Vector3.zero);
+                Add(Bone.Mouth, "Mouth", Bone.Head, new(0, -.122f, .337f));
+                Add(Bone.Chin, "Chin", Bone.Head, Vector3.zero);
+                Add(Bone.Pendant, "Pendant", Bone.EarL, new(-.201f, .066f, -.036f));
             }
 
             void Jacket(Geometry g)
@@ -447,12 +691,14 @@ namespace Mare
                 var seam = Tone(coat, .75f);
                 var vest = Sailor ? Ivory : Role == Cat.Balu ? Tone(lining, .91f) : coat;
                 var belt = Tone(boots, .83f);
+                float skirt = Role switch { Cat.Bento => .313f, Cat.Cupcake => .292f, Cat.Lila => .252f, _ => .282f };
+                float waist = Role == Cat.Lila ? .219f : .238f;
                 g.Profile(20,
                     new(-.064f, .207f * w, .151f, seam, -.017f),
-                    new(-.049f, .287f * w, .175f, seam, -.019f),
-                    new(-.033f, .286f * w, .178f, thread, -.017f),
-                    new(-.018f, .282f * w, .176f, coat, -.015f),
-                    new(.09f, .238f * w, .167f, coat),
+                    new(-.049f, skirt * w, .175f, seam, -.019f),
+                    new(-.033f, skirt * w, .178f, thread, -.017f),
+                    new(-.018f, (skirt - .004f) * w, .176f, coat, -.015f),
+                    new(.09f, waist * w, .167f, coat),
                     new(.135f, .224f * w, .164f, seam),
                     new(.18f, .227f * w, .167f, vest),
                     new(.302f, .259f * w, .196f, vest),
@@ -488,10 +734,11 @@ namespace Mare
                         var a = new Vector3(.061f * x, .182f, .189f);
                         var b = new Vector3(.188f * x, .391f, .15f);
                         var c = new Vector3(.114f * x, .449f, .171f);
-                        g.Quad(a, b, c, new(.067f * x, .327f, .207f), Vector3.forward, Tone(coat, 1.3f));
+                        var fold = new Vector3(.067f * x, .327f, .213f);
+                        g.Quad(a, b, c, fold, new Vector3(side * .26f, .09f, 1).normalized, Tone(coat, 1.3f));
                         g.Bar(a, b, .011f, thread);
                         g.Bar(b, c, .011f, thread);
-                        g.Bar(c, new(.075f * x, .414f, .201f), .008f, thread);
+                        g.Curve(c, new(.048f * x, .399f, .212f), fold, .01f, .003f, thread, .63f);
                         for (int k = 0; k < 2; ++k)
                             g.Blob(new((.124f + .039f * k) * x, .217f + .067f * k, .161f),
                                 .019f, .019f, .014f, Gold, 0, 8);
@@ -540,6 +787,8 @@ namespace Mare
                     new(.548f, .261f * wrap, .221f, Tone(sash, 1.16f), 0, 0, .084f),
                     new(.589f, .214f * wrap, .191f, sash, 0, 0, .138f),
                     new(.605f, .14f, .14f, Tone(sash, .73f)));
+                if (Role is Cat.Bruma or Cat.Bento or Cat.Lila)
+                    StandingCollar(g, thread);
                 if (ribbon > 0)
                 {
                     g.Blob(new(-.19f, .548f, -.154f), .104f, .088f, .083f, Tone(sash, .81f), -12);
@@ -552,6 +801,30 @@ namespace Mare
                         g.Blob(new(.081f * side, .431f, .207f), .09f, .054f, .036f, sash,
                             (Role == Cat.Bento ? 21 : -33) * side);
                     g.Blob(new(0, .444f, .228f), .051f, .058f, .051f, Tone(sash, 1.16f));
+                }
+            }
+
+            void StandingCollar(Geometry g, Color32 braid)
+            {
+                const int sections = 18;
+                float high = Role == Cat.Bento ? .625f : .585f;
+                float width = Role == Cat.Bento ? .294f : .264f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int start = g.Count;
+                    for (int i = 0; i <= sections; ++i)
+                    {
+                        float a = Lerp(.68f, 2 * PI - .68f, i / (float)sections);
+                        float x = Sin(a), z = Cos(a);
+                        float y = high - .055f * Max(0, z);
+                        var normal = new Vector3(x, -.19f, z).normalized * side;
+                        float shell = .004f * side;
+                        g.Add(new(x * (.207f + shell), .426f, z * (.189f + shell)), normal, Tone(coat, .76f));
+                        g.Add(new(x * (width + shell - .006f), y - .024f, z * (.249f + shell)), normal, Tone(coat, 1.21f));
+                        g.Add(new(x * (width + shell), y - .013f, z * (.251f + shell)), normal, Tone(braid, .82f));
+                        g.Add(new(x * (width + shell), y, z * (.252f + shell)), normal, braid);
+                    }
+                    g.Join(start, sections + 1, 4, false);
                 }
             }
 
@@ -571,17 +844,24 @@ namespace Mare
                     new(.052f, .079f, .086f, textile), new(.067f, .018f, .018f, textile));
                 if (Officer || Role == Cat.Balu)
                 {
-                    var pad = Role == Cat.Bento ? Gold : Tone(coat, 1.3f);
-                    g.Profile(14, new(-.072f, .126f * w, .129f, Tone(braid, .85f)),
-                        new(-.057f, .131f * w, .135f, braid), new(-.035f, .131f * w, .135f, pad),
-                        new(.029f, .12f * w, .124f, pad), new(.071f, .079f, .078f, pad),
+                    bool captain = Role == Cat.Bento;
+                    var pad = captain ? Gold : Tone(coat, 1.3f);
+                    float cap = captain ? 1.18f : 1.06f;
+                    float offset = (captain ? .024f : .014f) * side;
+                    g.Profile(14, new(-.077f, .126f * w, .129f, Tone(braid, .71f), 0, offset, .25f * side),
+                        new(-.058f, .131f * w * cap, .135f, braid, 0, offset, .23f * side),
+                        new(-.035f, .131f * w * cap, .135f, pad, 0, offset, .22f * side),
+                        new(.029f, .12f * w * cap, .124f, pad, 0, offset, .15f * side),
+                        new(.071f, .079f, .078f, pad),
                         new(.081f, .02f, .02f, pad));
-                    if (Role == Cat.Bento)
+                    if (captain)
                         for (int k = -3; k <= 3; ++k)
                         {
                             float a = k * .435f;
-                            Vector3 edge = new(.128f * Cos(a) * side, -.056f, .128f * Sin(a));
-                            g.Bar(edge, edge + new Vector3(.015f * side, -.081f, 0), .014f, k % 2 == 0 ? Gold : Brass);
+                            Vector3 edge = new(.166f * Cos(a) * side, -.025f, .128f * Sin(a));
+                            g.Curve(edge, edge + new Vector3(.018f * side, -.057f, 0),
+                                edge + new Vector3(.003f * side, -.107f, -.007f), .016f, .007f,
+                                k % 2 == 0 ? Gold : Brass, .9f, 4, 5);
                         }
                     else
                         g.Diamond(new(0, -.016f, .14f), .023f, .036f, Gold);
@@ -591,7 +871,7 @@ namespace Mare
                     new(-.14f, .106f, .101f, braid), new(-.126f, .106f, .103f, boots),
                     new(-.067f, .096f, .094f, Tone(boots, 1.17f)), new(-.052f, .093f, .092f, braid),
                     new(-.044f, .086f, .087f, boots));
-                var paw = Tabby ? marking : Role == Cat.Lila ? Cream : Ivory;
+                var paw = Tabby ? marking : Role == Cat.Cupcake ? fur : Role == Cat.Lila ? Cream : Ivory;
                 g.Blob(new(0, -.211f, .008f), .081f, .09f, .076f, paw);
                 g.Blob(new(-side * .049f, -.207f, .058f), .043f, .047f, .039f, paw, 0, 8);
                 for (int k = -1; k <= 1; ++k)
@@ -617,17 +897,20 @@ namespace Mare
                 g.Bar(new(-.053f, -.078f, .085f), new(.053f, -.094f, .087f), .011f, trim);
                 g.Bar(new(-.049f, -.132f, .085f), new(.052f, -.147f, .085f), .01f, trim);
                 g.Attach(side < 0 ? Bone.BootL : Bone.BootR);
-                g.Profile(16, new(-Ankle, .102f * w, .156f, InkDark, .056f),
-                    new(-.092f, .121f * w, .181f, InkDark, .062f),
-                    new(-.069f, .123f * w, .184f, Tone(boots, .73f), .062f),
-                    new(-.055f, .12f * w, .183f, boots, .062f),
-                    new(-.019f, .115f * w, .173f, boots, .061f),
-                    new(.008f, .109f * w, .157f, Tone(boots, 1.33f), .052f),
-                    new(.04f, .089f * w, .118f, boots, .019f),
+                float toe = Role is Cat.Cupcake or Cat.Lila ? .91f : 1;
+                g.Profile(16, new(-Ankle, .102f * w, .147f, InkDark, .056f),
+                    new(-.094f, .117f * w * toe, .177f, InkDark, .061f),
+                    new(-.078f, .12f * w * toe, .183f, Tone(boots, .84f), .063f),
+                    new(-.061f, .117f * w * toe, .178f, boots, .065f),
+                    new(-.019f, .112f * w * toe, .169f, boots, .063f),
+                    new(.008f, .101f * w, .147f, Tone(boots, 1.27f), .055f),
+                    new(.04f, .086f * w, .111f, boots, .022f),
                     new(.078f, .076f * w, .082f, boots));
             }
 
-            float Radius(float y) => cheek * (1 - .105f * y - 1.31f * y * y);
+            float Ruff(float y) => Exp(-Pow((y + .107f) / .141f, 2));
+
+            float Radius(float y) => cheek * (1 - .105f * y - 1.31f * y * y + cheekFlare * Ruff(y));
             Vector3 Front(float x, float y, float raise = 0)
             {
                 float u = x / Radius(y), v = (y + .012f) / .315f;
@@ -636,21 +919,16 @@ namespace Mare
 
             Color32 Fur(Vector3 p, float a)
             {
-                float y = p.y + .012f * Sin(13 * a + .35f) + .008f * Cos(19 * a);
-                float x = Abs(p.x);
                 if (Role == Cat.Cupcake)
                 {
-                    if (p.z < 0)
-                    {
-                        if (p.x < -.08f + .53f * y) return dark;
-                        if (y > -.131f + .055f * Cos(9 * a) && p.x > .07f - .61f * y) return marking;
-                        return fur;
-                    }
-                    if (p.x < 0 && x > .086f - .29f * y && y > -.016f + .041f * Sin(a * 5)) return dark;
-                    if (y > -.112f && x > .148f - .42f * y) return marking;
-                    if (p.x > .017f && y > .028f + .42f * p.z - x) return marking;
-                    return fur;
+                    if (p.z <= 0) return fur;
+                    // A small, off-centre patch on her right, above the eye.
+                    float u = (p.x - .074f - .13f * (p.y - .215f)) / .041f;
+                    float v = (p.y - .215f) / .056f;
+                    return Color32.Lerp(marking, fur, InverseLerp(.48f, 1.48f, u * u + v * v));
                 }
+                float y = p.y + .012f * Sin(13 * a + .35f) + .008f * Cos(19 * a);
+                float x = Abs(p.x);
                 if (y < -.1f + .054f * Max(0, Cos(a)) && p.z > -.05f) return marking;
                 if (Role == Cat.Sailor && p.z > .156f && y < .138f && x < .211f + y * .24f) return dark;
                 if (Role == Cat.Patch && p.x > .112f - y && p.z > -.134f) return dark;
@@ -665,37 +943,31 @@ namespace Mare
             void Head(Geometry g)
             {
                 g.Attach(Bone.Head);
-                const int sides = 56, rows = 24;
+                int sides = Role == Cat.Cupcake ? 80 : 48;
+                int rows = Role == Cat.Cupcake ? 32 : 22;
                 int start = g.Count;
                 for (int k = 0; k <= rows; ++k)
                 {
                     float t = PI * (k / (float)rows - .5f);
                     float y = .315f * Sin(t) - .012f;
+                    float width = Radius(y);
+                    float slope = cheek * (-.105f - 2.62f * y - 2 * (y + .107f) / (.141f * .141f) * cheekFlare * Ruff(y));
+                    float rise = .315f * Cos(t);
                     for (int j = 0; j < sides; ++j)
                     {
                         float a = 2 * PI * j / sides;
-                        Vector3 p = new(Radius(y) * Cos(t) * Sin(a), y, .012f + .327f * Cos(t) * Cos(a));
-                        var n = new Vector3(.8f * Cos(t) * Sin(a), 1.17f * Sin(t) + .082f, Cos(t) * Cos(a));
+                        float s = Sin(a), c = Cos(a);
+                        Vector3 p = new(width * Cos(t) * s, y, .012f + .327f * Cos(t) * c);
+                        Vector3 normal = new(.327f * rise * s,
+                            .327f * (width * Sin(t) - slope * rise * Cos(t) * s * s), width * rise * c);
                         var pigment = Fur(p, a);
-                        g.Add(p, n.normalized, y < -.21f ? Tone(pigment, .93f) : pigment);
+                        g.Add(p, normal.normalized, y < -.21f ? Tone(pigment, .93f) : pigment);
                     }
                 }
                 g.Join(start, rows + 1, sides, true);
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    var stripe = Role == Cat.Cupcake ? (side < 0 ? dark : marking) : fur;
-                    var fluff = Role == Cat.Cupcake ? fur : marking;
-                    float wide = cheek;
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        float h = .018f - k * .055f;
-                        var color = k == 0 ? stripe : k == 1 ? (Role == Cat.Cupcake ? marking : fur) : fluff;
-                        if (Role == Cat.Bento && k == 2) color = fur;
-                        g.Curve(new((wide - .136f) * side, h, .104f),
-                            new((wide + .033f) * side, h - .046f, .108f),
-                            new((wide + .063f - .016f * Abs(k - 1)) * side, h + .052f - .039f * k, .039f),
-                            .105f - .009f * k, .001f, color, .83f, 7, 9);
-                    }
+                    CheekRuff(g, side);
                     if (Tabby || Role == Cat.Bruma)
                     {
                         for (int j = 0; j < 2; ++j)
@@ -705,50 +977,78 @@ namespace Mare
                                 Front((.267f - .018f * j) * side, h - .04f, .005f), .033f, .001f, dark, .65f);
                         }
                     }
-                    if (Role != Cat.Bento)
+                    if (Role != Cat.Bento && Role != Cat.Cupcake)
                     {
-                        Color32 lockColor = Role == Cat.Cupcake ? (side > 0 ? C(0xC8582D) : dark) : dark;
                         g.Curve(Front(.117f * side, .264f), Front(.097f * side, .219f, .042f),
-                            Front(.061f * side, .151f, .006f), .027f, .001f, lockColor, .52f);
+                            Front(.061f * side, .151f, .006f), .027f, .001f, dark, .52f);
                     }
+                    var bone = side < 0 ? Bone.BrowL : Bone.BrowR;
+                    g.Attach(bone);
+                    Vector3 Brow(float x, float y, float z) => Front(x * side, y, z) - Rig[(int)bone].Offset;
                     if (Beard || Role == Cat.Lila)
                     {
                         var brow = Beard ? Ivory : dark;
-                        g.Curve(Front(.07f * side, .108f, .01f), Front(.147f * side, .202f, .06f),
-                            Front(.244f * side, .133f, .01f), .021f, .003f, brow, .68f);
+                        g.Curve(Brow(.07f, .108f, .01f), Brow(.147f, .202f, .06f),
+                            Brow(.244f, .133f, .01f), .021f, .003f, brow, .68f);
                     }
                     else
                     {
-                        g.Curve(Front(.091f * side, .136f, .009f), Front(.13f * side, .166f, .018f),
-                            Front(.202f * side, .142f, .006f), .012f, .004f, Tone(stripe, .66f), .49f);
+                        var brow = Role == Cat.Cupcake ? Color32.Lerp(fur, dark, .62f) : Tone(fur, .66f);
+                        g.Curve(Brow(.084f, .136f, .009f), Brow(.13f, .177f, .024f),
+                            Brow(.215f, .142f, .006f), .014f, .004f, brow, .49f);
                     }
+                    g.Attach(Bone.Head);
                 }
                 if (Role is Cat.Cupcake or Cat.Bruma or Cat.Lila or Cat.Tito or Cat.Bento or Cat.Ginger or Cat.Snow)
                 {
-                    var forelock = Role == Cat.Cupcake ? dark : Role == Cat.Bruma ? marking : fur;
+                    var forelock = Role == Cat.Bruma ? marking : fur;
                     for (int k = 0; k < 3; ++k)
                     {
                         float x = .065f * (k - 1);
-                        g.Curve(new(x, .244f, .095f), new(x - .048f, .322f, .067f),
-                            new(x - .099f, .36f - .03f * Abs(k - 1), .043f),
-                            .054f, .001f, k == 0 ? forelock : fur, .83f, 6, 8);
+                        float sweep = Role == Cat.Cupcake ? .067f : .107f;
+                        g.Curve(new(x, .243f, .082f), new(x - .032f, .328f, .09f),
+                            new(x - sweep, .357f - .037f * Abs(k - 1), .048f),
+                            .048f, .001f, k == 0 ? forelock : fur, .69f, 6, 8);
                     }
                 }
                 Muzzle(g);
                 Millinery(g);
             }
 
+            void CheekRuff(Geometry g, int side)
+            {
+                float flare = Role switch
+                {
+                    Cat.Cupcake => .104f, Cat.Bruma => .13f, Cat.Lila => .112f,
+                    Cat.Balu => .077f, Cat.Bento => .109f, _ => .072f
+                };
+                float fall = Role is Cat.Balu or Cat.Bento or Cat.Bruma ? .045f : 0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    float y = -.024f - .065f * k;
+                    float width = Radius(y);
+                    float reach = flare * (1 - .165f * k);
+                    var color = k == 2 && Role != Cat.Cupcake && Role != Cat.Bento ? marking : fur;
+                    g.Curve(new((width - .14f) * side, y + .012f, .126f),
+                        new((width + .033f) * side, y - .042f - fall * .6f, .146f - .027f * k),
+                        new((width + reach) * side, y + .036f - .042f * k - fall, .017f - .021f * k),
+                        .086f - .012f * k, .001f, color, .72f, 7, 8);
+                }
+            }
+
             void Muzzle(Geometry g)
             {
-                var white = Role is Cat.Bento or Cat.Bruma ? Ivory : C(0xFFE6C6);
+                var white = Role == Cat.Cupcake ? fur : Role is Cat.Bento or Cat.Bruma ? Ivory : C(0xFFE6C6);
                 var lip = C(0x713046);
-                bool smile = Role is Cat.Tito or Cat.Pingo or Cat.Ginger or Cat.Beanie or Cat.Snow;
-                g.Blob(new(0, -.172f, .262f), .146f, .09f, .088f, white, 0, 16);
-                if (smile)
-                {
-                    g.Blob(new(0, -.15f, .339f), .099f, .076f, .025f, lip, 0, 16);
-                    g.Blob(new(0, -.177f, .36f), .061f, .029f, .009f, C(0xEF806E));
-                }
+                float jaw = Role is Cat.Balu or Cat.Bento ? 1.16f : Role == Cat.Lila ? .88f : 1;
+                g.Attach(Bone.Mouth);
+                g.Blob(new(0, -.032f, 0), .099f, .074f, .027f, lip, 0, 16);
+                g.Blob(new(0, -.061f, .021f), .058f, .027f, .009f, C(0xEF806E));
+                for (int side = -1; side <= 1; side += 2)
+                    g.Curve(new(.06f * side, -.014f, .032f), new(.059f * side, -.027f, .033f),
+                        new(.053f * side, -.042f, .029f), .011f, .001f, Ivory);
+                g.Attach(Bone.Chin);
+                g.Blob(new(0, -.177f, .262f), .146f * jaw, .093f * jaw, .088f, white, 0, 14);
                 if (Role == Cat.Bruma)
                 {
                     g.Curve(new(0, -.182f, .237f), new(0, -.299f, .291f),
@@ -756,32 +1056,32 @@ namespace Mare
                     g.Curve(new(.032f, -.174f, .262f), new(.092f, -.283f, .28f),
                         new(.064f, -.334f, .226f), .05f, .002f, white, .63f);
                 }
+                g.Attach(Bone.Head);
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    g.Blob(new(.071f * side, -.092f, .302f), .126f, .089f, .073f, white, 7 * side, 18);
+                    float pad = Role == Cat.Balu ? 1.16f : Role == Cat.Lila ? .91f : 1;
+                    g.Blob(new(.074f * side, -.099f, .306f), .128f * pad, .084f, .071f, white, -9 * side, 16);
                     if (Role == Cat.Bento)
                         g.Curve(new(.034f * side, -.094f, .335f), new(.154f * side, -.171f, .381f),
                             new(.258f * side, -.071f, .285f), .069f, .002f, white, .77f, 9, 10);
-                    if (smile)
-                        g.Curve(new(.064f * side, -.129f, .369f), new(.061f * side, -.149f, .372f),
-                            new(.058f * side, -.16f, .368f), .012f, .001f, Ivory);
                     g.Curve(new(0, -.111f, .376f), new(.059f * side, -.165f, .38f),
                         new(.116f * side, -.118f, .365f), .0065f, .004f, lip, .7f, 9);
                     for (int j = 0; j < 3; ++j)
                     {
                         Vector3 root = new((.116f + .012f * (j % 2)) * side, -.071f - .022f * j, .369f - .004f * j);
                         g.Blob(root, .008f, .006f, .004f, C(0xAB6D52), 0, 6);
-                        g.Curve(root + Vector3.right * side * .017f,
-                            new(.32f * side, -.021f - .051f * j, .371f),
-                            new((.492f - .018f * j) * side, -.02f - .101f * j, .24f - .013f * j),
-                            .005f, .0013f, Ivory, 1, 7, 4);
+                        g.Curve(root + Vector3.right * side * .009f,
+                            new(.309f * side, -.036f - .044f * j, .391f - .015f * j),
+                            new((.511f - .033f * j) * side, -.015f - .096f * j, .222f - .013f * j),
+                            .0048f, .0012f, Ivory, 1, 7, 4);
                     }
                 }
                 g.Bar(new(0, -.069f, .38f), new(0, -.114f, .376f), .0056f, lip);
-                g.Profile(12, new(-.082f, .006f, .005f, lip, .382f),
-                    new(-.047f, .044f, .017f, C(0xB04C4D), .382f),
-                    new(-.036f, .042f, .019f, C(0xE9886B), .379f),
-                    new(-.028f, .024f, .012f, C(0xFFAD88), .377f));
+                bool darkNose = Role == Cat.Cupcake;
+                g.Profile(12, new(-.082f, .006f, .005f, darkNose ? InkDark : lip, .382f),
+                    new(-.047f, .044f, .017f, darkNose ? Tone(dark, .7f) : C(0xB04C4D), .382f),
+                    new(-.036f, .042f, .019f, darkNose ? dark : C(0xE9886B), .379f),
+                    new(-.028f, .024f, .012f, darkNose ? Tone(dark, 1.5f) : C(0xFFAD88), .377f));
                 g.Blob(new(.014f, -.036f, .397f), .013f, .004f, .003f, Cream, 12, 6);
             }
 
@@ -796,15 +1096,18 @@ namespace Mare
                         Front(-.22f, -.055f, .011f), .009f, .004f, C(0x883F43));
                     return;
                 }
+                g.Attach(Bone.Lids);
+                g.Curve(Front(.049f * side, .017f, .01f), Front(.146f * side, .096f, .049f),
+                    Front(.267f * side, .025f, .01f), .012f, .006f, InkDark, .67f, 10);
                 g.Attach(side < 0 ? Bone.EyeL : Bone.EyeR);
                 const float halfWidth = .108f;
-                float upper = Beard ? .05f : .081f;
-                float lower = Beard ? .035f : .048f;
-                float angle = Beard ? .024f : .019f;
+                float upper = Role switch { Cat.Cupcake => .086f, Cat.Lila => .052f, Cat.Balu => .046f, _ => Beard ? .05f : .081f };
+                float lower = Beard || Role == Cat.Balu ? .035f : .048f;
+                float angle = Role == Cat.Lila ? .038f : Beard || Role == Cat.Balu ? .024f : .019f;
                 float Base(float x) => .032f + (x - .153f) / halfWidth * angle;
                 float Arc(float x) => Pow(Max(0, 1 - Pow((x - .153f) / halfWidth, 2)), .62f);
-                Vector3 At(float x, float y, float depth) =>
-                    Front(x * side, y, depth) - Vector3.up * .032f;
+                Vector3 origin = Vector3.up * .032f;
+                Vector3 At(float x, float y, float depth) => Front(x * side, y, depth) - origin;
                 Vector3 outward = new Vector3(side * .34f, .38f, 1).normalized;
                 var liner = C(0x241A26);
                 var milk = C(0xFFF4CC);
@@ -826,9 +1129,10 @@ namespace Mare
                     new(Base(x) - Arc(x) * lower - .008f, Base(x) + Arc(x) * upper + .017f));
                 Band(.049f, .259f, 24, .011f, milk, C(0xEDB68A), x =>
                     new(Base(x) - Arc(x) * lower, Base(x) + Arc(x) * upper));
-                Band(.229f, .306f, 10, .016f, liner, liner, x =>
+                float lash = Role == Cat.Lila ? .318f : .293f;
+                Band(.229f, lash, 10, .016f, liner, liner, x =>
                 {
-                    float t = (x - .229f) / .077f;
+                    float t = (x - .229f) / (lash - .229f);
                     return new Vector2(Base(x) + (.008f + .041f * (1 - t)) * (1 - t),
                         Base(x) + .066f * (1 - t));
                 });
@@ -844,50 +1148,82 @@ namespace Mare
                 }
                 float ey = Beard ? .032f : .039f;
                 Disk(.139f, ey, .071f, .084f, .014f, Tone(iris, .49f), liner);
-                Disk(.139f, ey, .062f, .073f, .017f, Color32.Lerp(iris, Glint, .53f), Tone(iris, .56f));
-                Disk(.136f, ey + .009f, Beard ? .014f : .02f, .049f, .021f, InkDark, C(0x130F1B));
-                Disk(.136f + .019f * side, ey + .027f, .013f, .014f, .024f, Ivory, C(0xFFFFFF));
-                Disk(.136f - .029f * side, ey - .018f, .006f, .006f, .023f, Ivory, Glint);
+                var reflection = Role == Cat.Cupcake ? C(0xB1F5FF) : Glint;
+                Disk(.139f, ey, .062f, .073f, .017f, Color32.Lerp(iris, reflection, .53f), Tone(iris, .56f));
+                Disk(.136f + .019f * side, ey + .027f, .015f, .016f, .029f, Ivory, C(0xFFFFFF));
+                Disk(.136f - .029f * side, ey - .018f, .007f, .007f, .029f, Ivory, reflection);
+                var pupil = side < 0 ? Bone.PupilL : Bone.PupilR;
+                g.Attach(pupil);
+                origin += Rig[(int)pupil].Offset;
+                Disk(.136f, ey + .009f, Beard ? .014f : .02f, .049f, .023f, InkDark, C(0x130F1B));
             }
 
             void Ear(Geometry g, int side)
             {
                 g.Attach(side < 0 ? Bone.EarL : Bone.EarR);
-                Color32 shell = Role == Cat.Cupcake ? (side > 0 ? marking : dark) : fur;
-                if (Role == Cat.Sailor || Role == Cat.Patch && side > 0) shell = dark;
-                var edge = Role == Cat.Cupcake && side < 0 ? dark : Tone(shell, .72f);
+                bool darkEar = Role is Cat.Cupcake or Cat.Sailor || Role == Cat.Patch && side > 0;
+                var shell = darkEar ? dark : fur;
+                var edge = Tone(shell, .72f);
                 var rose = Beard ? C(0xCA8983) : C(0xF6927E);
-                float tall = Role == Cat.Balu ? .349f : .408f;
-                const int rows = 12, cols = 16;
+                var (height, breadth, rake) = Role switch
+                {
+                    Cat.Cupcake => (.456f, .151f, .112f),
+                    Cat.Bruma => (.421f, .156f, .109f),
+                    Cat.Lila => (.445f, .132f, .143f),
+                    Cat.Balu => (.327f, .167f, .128f),
+                    Cat.Bento => (.396f, .173f, .108f),
+                    _ => (.408f, .16f, .103f)
+                };
+                Vector3 EarPoint(float t, float a)
+                {
+                    float u = Sin(a), z = Cos(a);
+                    float width = breadth * Pow(1 - t, .8f) + .001f;
+                    float cavity = .078f * Sin(PI * t) * Pow(Max(0, z), 5);
+                    return new Vector3(side * (rake * t + .019f * Sin(t * PI) + width * u),
+                        -.021f + height * t + .047f * u * (1 - t),
+                        .019f - .039f * t + (.13f * (1 - t) + .001f) * z - .44f * width * u - cavity);
+                }
+
+                const int rows = 14, cols = 16;
                 int start = g.Count;
                 for (int k = 0; k <= rows; ++k)
                 {
                     float t = k / (float)rows;
-                    float width = .16f * Pow(1 - t, .73f) + .004f;
                     for (int j = 0; j < cols; ++j)
                     {
                         float a = 2 * PI * j / cols;
-                        float u = Sin(a), z = Cos(a);
-                        bool inside = z > 0 && Abs(u) < .89f && t > .16f && t < .91f;
-                        float lip = z > 0 ? .064f * Sin(PI * t) * (1 - u * u) : 0;
-                        Vector3 at = new(side * (.103f * t + .037f * Sin(t * PI) + width * u),
-                            -.01f + tall * t + .044f * u * (1 - t),
-                            .011f + (.126f * (1 - t) + .009f) * z - width * u * .56f - lip);
-                        var pigment = inside ? Color32.Lerp(rose, Cream, .5f * (1 - t)) :
-                            z > 0 && Abs(u) > .89f ? edge : shell;
-                        var norm = new Vector3((u + .55f * z) * side, .31f, z).normalized;
-                        g.Add(at, norm, pigment);
+                        float cavity = Ramp(darkEar ? .5f : .34f, .9f, Cos(a))
+                            * Ramp(.13f, .33f, t) * (1 - Ramp(.84f, .98f, t));
+                        var rim = Color32.Lerp(shell, edge, (1 - Abs(Cos(a))) * .8f);
+                        var interior = Color32.Lerp(Tone(rose, .79f), Cream, .46f * (1 - t));
+                        var pigment = Color32.Lerp(rim, interior, cavity);
+                        const float arcStep = .01f;
+                        const float heightStep = .005f;
+                        float lower = Max(0, t - heightStep), upper = Min(1, t + heightStep);
+                        Vector3 tangent = (EarPoint(t, a + arcStep) - EarPoint(t, a - arcStep)) / (2 * arcStep);
+                        Vector3 heightwise = (EarPoint(upper, a) - EarPoint(lower, a)) / (upper - lower);
+                        var normal = Vector3.Cross(tangent, heightwise) * side;
+                        g.Add(EarPoint(t, a), normal.normalized, pigment);
                     }
                 }
                 g.Join(start, rows + 1, cols, true);
                 for (int k = 0; k < 2; ++k)
                 {
                     float x = .038f * k * side;
-                    g.Curve(new(x, .031f, .115f), new(x + .032f * side, .08f, .111f),
-                        new(x + .068f * side, .164f - k * .036f, .045f), .032f, .001f, Cream, .65f);
+                    g.Curve(new(x, .048f, .116f), new(x + .027f * side, .103f, .113f),
+                        new(x + .035f * side, .184f - k * .048f, .047f), .026f, .001f, Cream, .64f);
                 }
                 if (Role == Cat.Cupcake && side < 0 || Role == Cat.Lila || Role == Cat.Bento && side > 0)
                     g.Hoop(new(.169f * side, .099f, -.036f), .045f, .01f, Gold);
+                if (Role == Cat.Cupcake && side < 0)
+                {
+                    g.Attach(Bone.Pendant);
+                    g.Blob(Vector3.zero, .015f, .015f, .015f, Glint, 0, 8);
+                    g.Profile(6, new(-.105f, .003f, .003f, Brass), new(-.079f, .032f, .026f, Gold),
+                        new(-.072f, .035f, .027f, Glint), new(-.065f, .033f, .026f, sash),
+                        new(-.024f, .014f, .012f, Tone(sash, 1.3f)), new(-.019f, .017f, .015f, Gold),
+                        new(-.005f, .009f, .009f, Glint));
+                }
             }
 
             void Millinery(Geometry g)
@@ -988,8 +1324,10 @@ namespace Mare
             {
                 g.Attach(Bone.Tail);
                 Color32 tip = Role == Cat.Cupcake ? dark : marking;
-                var mid = Role == Cat.Cupcake ? marking : fur;
-                float w = Role == Cat.Balu ? 1.23f : 1;
+                var mid = Role == Cat.Cupcake ? dark : fur;
+                var band = Role == Cat.Cupcake ? fur : dark;
+                float w = Role switch { Cat.Balu => 1.28f, Cat.Bento => 1.14f, Cat.Lila => .76f, Cat.Bruma => .9f, _ => 1 };
+                float curl = Role == Cat.Cupcake ? .038f : Role == Cat.Lila ? .055f : 0;
                 g.Sweep(12, 1,
                     new(new(0, 0, 0), .078f, dark),
                     new(new(.042f, -.011f, -.149f), .076f * w, dark),
@@ -999,15 +1337,15 @@ namespace Mare
                     new(new(.227f, .061f, -.472f), .081f * w, fur, .77f),
                     new(new(.26f, .101f, -.518f), .083f * w, mid, .95f),
                     new(new(.288f, .163f, -.561f), .087f * w, mid, 1.04f),
-                    new(new(.303f, .239f, -.58f), .089f * w, mid, 1.27f),
-                    new(new(.315f, .315f, -.581f), .092f * w, mid, 1.58f),
-                    new(new(.335f, .381f, -.569f), .094f * w, dark, 1.82f),
-                    new(new(.368f, .434f, -.541f), .091f * w, dark, 1.95f),
-                    new(new(.413f, .469f, -.504f), .089f * w, tip, 2),
-                    new(new(.466f, .478f, -.469f), .078f * w, tip, 2),
-                    new(new(.514f, .467f, -.447f), .057f * w, tip, 2),
-                    new(new(.545f, .446f, -.438f), .029f, tip, 2),
-                    new(new(.555f, .434f, -.437f), .002f, tip, 2));
+                    new(new(.303f, .239f, -.58f), .089f * w, fur, 1.27f),
+                    new(new(.315f, .315f, -.581f), .092f * w, fur, 1.58f),
+                    new(new(.335f, .381f, -.569f), .094f * w, band, 1.82f),
+                    new(new(.368f, .434f, -.541f), .091f * w, band, 1.95f),
+                    new(new(.413f, .469f + .55f * curl, -.504f), .084f * w, tip, 2),
+                    new(new(.466f + .35f * curl, .478f + .75f * curl, -.469f), .071f * w, tip, 2),
+                    new(new(.514f + .65f * curl, .467f + .93f * curl, -.447f), .051f * w, tip, 2),
+                    new(new(.545f + curl, .446f + curl, -.438f), .024f * w, tip, 2),
+                    new(new(.555f + curl, .434f + curl, -.437f), .001f, tip, 2));
             }
 
             void Scarf(Geometry g)
@@ -1049,41 +1387,52 @@ namespace Mare
             {
                 var g = new Geometry(null);
                 g.Bar(new(0, 0, -.147f), new(0, 0, .13f), .031f, boots);
-                g.Blob(new(0, 0, -.145f), .047f, .047f, .048f, Gold);
-                g.Blob(new(0, 0, .122f), .101f, .069f, .044f, Brass);
-                g.Blob(new(0, 0, .144f), .112f, .077f, .03f, Gold);
-                g.Bar(new(-.146f, 0, .161f), new(.116f, 0, .154f), .021f, Gold);
+                var wrap = new Node[31];
+                for (int i = 0; i < wrap.Length; ++i)
+                {
+                    float t = i / (float)(wrap.Length - 1);
+                    float a = 10 * PI * t;
+                    wrap[i] = new Node(new Vector3(.03f * Sin(a), .03f * Cos(a), Lerp(-.121f, .091f, t)),
+                        .0065f, Tone(boots, 1.53f));
+                }
+                g.Sweep(5, 1, wrap);
+                bool foil = Role == Cat.Lila;
+                float guard = Role switch { Cat.Lila => .78f, Cat.Bento => 1.21f, Cat.Balu => 1.12f, _ => 1 };
+                g.Blob(new(0, 0, -.145f), .047f * guard, .043f * guard, foil ? .055f : .042f, Gold, 0, 10);
+                g.Blob(new(0, 0, .116f), .101f * guard, .069f * guard, .044f, Brass, 0, 12);
+                g.Blob(new(0, 0, .143f), .107f * guard, .074f * guard, .024f, Gold, 0, 12);
+                g.Curve(new(-.152f * guard, 0, .178f), new(0, 0, .117f), new(.121f * guard, 0, .157f),
+                    .024f, .018f, Gold, .8f, 7, 7);
                 if (Role is Cat.Cupcake or Cat.Bento)
                 {
-                    g.Curve(new(.097f, 0, .154f), new(.211f, 0, -.086f), new(0, 0, -.142f), .025f, .017f, Gold, 1, 10, 8);
+                    g.Curve(new(.097f * guard, 0, .154f), new(.229f * guard, 0, -.083f), new(0, 0, -.142f),
+                        .024f, .017f, Gold, .76f, 12, 8);
                     g.Blob(new(0, .062f, .131f), .038f, .021f, .034f, sash);
                 }
-                float width = Role switch { Cat.Balu => .097f, Cat.Lila => .036f, Cat.Bruma => .043f, _ => .059f };
-                const int slices = 12;
-                for (int k = 0; k <= slices; ++k)
+                float width = Role switch { Cat.Balu => .097f, Cat.Lila => .033f, Cat.Bruma => .042f, Cat.Bento => .071f, _ => .055f };
+                float[] crossSection = { -1, -.64f, .46f, 1 };
+                float[] bevel = { 0, .31f, .24f, 0 };
+                var flats = Role == Cat.Balu ? C(0x9BB4CD) : C(0xA5DDEF);
+                Color32[] steel = { Tone(flats, .9f), flats, C(0xFFFFED) };
+                const int slices = 16;
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    float t = k / (float)slices;
-                    Vector3 center = new(Point.x * t * t * t, 0, Lerp(.15f, Point.z, t));
-                    float w = width * (1 - .16f * t + .119f * Sin(PI * t)) * (1 - Ramp(.78f, 1, t));
-                    var face = Role == Cat.Balu ? C(0x9BB4CD) : C(0xA5DDEF);
-                    for (int side = -1; side <= 1; side += 2)
+                    for (int facet = 0; facet < steel.Length; ++facet)
                     {
-                        Vector3 n = Vector3.up * side;
-                        g.Add(center + Vector3.left * w, n, face);
-                        g.Add(center + n * (w * .37f), n, C(0xE7FAFF));
-                        g.Add(center + Vector3.right * w, n, C(0xFFFFED));
-                    }
-                }
-                for (int k = 0; k < slices; ++k)
-                {
-                    int at = g.Count - (slices + 1 - k) * 6;
-                    for (int side = 0; side <= 3; side += 3)
-                        for (int j = 0; j < 2; ++j)
+                        int start = g.Count;
+                        float slope = (bevel[facet + 1] - bevel[facet]) / (crossSection[facet + 1] - crossSection[facet]);
+                        var normal = new Vector3(-slope, side, 0).normalized;
+                        var color = side > 0 ? steel[facet] : Tone(steel[facet], .88f);
+                        for (int k = 0; k <= slices; ++k)
                         {
-                            int a = at + j + side;
-                            g.Face(a, a + 1, a + 6);
-                            g.Face(a + 1, a + 7, a + 6);
+                            float t = k / (float)slices;
+                            Vector3 center = new(Point.x * t * t * t, 0, Lerp(.15f, Point.z, t));
+                            float span = width * (1 - .19f * t + .16f * Sin(PI * t)) * (1 - Ramp(foil ? .68f : .79f, 1, t));
+                            for (int edge = facet; edge <= facet + 1; ++edge)
+                                g.Add(center + new Vector3(crossSection[edge], bevel[edge] * side, 0) * span, normal, color);
                         }
+                        g.Join(start, slices + 1, 2, false);
+                    }
                 }
                 return g.Finish(Name + " • sabre");
             }

@@ -6,11 +6,12 @@ namespace Mare
 {
     public sealed class CupcakeGame : MonoBehaviour
     {
-        public enum ScreenMode { Title, NewGame, Sparring, City, Talk, Match, Result, Pause, Options, Ship, Credits }
+        public enum ScreenMode { Title, NewGame, Sparring, City, Talk, Match, Result, Pause, Options, Ship, Credits, Accessibility }
         const string SaveKey = "cupcake.chapter1.v1";
         const string Choose = "W / S    Escolher          Enter    Confirmar          Esc    Voltar";
         readonly Vector3 dock = new(35, 0, 0);
         ScreenMode resume, previous;
+        readonly GameInput input = new();
         Hud hud;
         PortTown town;
         CatRig hero;
@@ -20,11 +21,12 @@ namespace Mare
         float clock, seaTime, camSpeed, pitchSpeed, size, headingSpeed;
         readonly int harborTime = Shader.PropertyToID("_HarborTime");
         readonly int duelLight = Shader.PropertyToID("_DuelCenter");
-        Vector3 focus, velocity;
+        Vector3 focus, velocity, lookAhead;
+        bool cursorNearHero;
         Vector3 embark;
         float sideOfAction;
         int pages, line;
-        bool free, shake, snap, quest;
+        bool free, snap, quest, autoAim;
         Line[] conversation;
         public ScreenMode Mode { get; private set; }
         public Chapter Stage { get; private set; }
@@ -39,14 +41,20 @@ namespace Mare
             cam.fieldOfView = 21f;
             QualitySettings.vSyncCount = 1;
             Application.targetFrameRate = 120;
-            shake = PlayerPrefs.GetInt("shake", 1) != 0;
+            autoAim = PlayerPrefs.GetInt("autoAim", 0) != 0;
             town = new PortTown(transform);
             hero = new CatRig(transform, 0);
             sound = new Soundtrack(gameObject);
             hud = new Hud(transform);
             ink = new CombatInk(transform);
             City = new Promenade(transform, sound, ink, hud);
-            Combat = new Swordplay(transform, hero, ink, sound, hud);
+            Combat = new Swordplay(transform, hero, ink, sound, hud)
+            {
+                ReduceMotion = PlayerPrefs.GetInt("shake", 1) == 0,
+                ReduceFlashes = PlayerPrefs.GetInt("reduceFlashes", 0) != 0,
+                HighContrast = PlayerPrefs.GetInt("highContrast", 0) != 0,
+                ExtraTime = PlayerPrefs.GetInt("extraDodgeTime", 0) != 0
+            };
             Title();
         }
 
@@ -92,7 +100,9 @@ namespace Mare
             town.Boat.position = dock;
             City.Reset(spawn, pages);
             City.Populate(-1, true);
-            hero.Root.SetPositionAndRotation(spawn, Quaternion.Euler(0, 136, 0));
+            hero.Place(spawn, 136);
+            lookAhead = Vector3.zero;
+            cursorNearHero = false;
             hero.Pose(.05f, Vector3.zero, false, "idle", 0, 0);
             hud.Display(true, false, false, false);
             snap = true;
@@ -104,7 +114,7 @@ namespace Mare
             if (found != 0) { pages |= found; Save(); }
             string near = Contact(Stage) < 0 && City.OnPier ? "Embarcar" : City.Near;
             if (!c.use || near == "") return;
-            quest = Contact(Stage) < 0 ? City.OnPier : City.Nearest == Contact(Stage);
+            quest = City.AtGoal(Stage);
             conversation = quest ? Talk(Stage) : Chatter(City.Nearest);
             line = 0;
             Mode = ScreenMode.Talk;
@@ -152,7 +162,7 @@ namespace Mare
             Mode = ScreenMode.Sparring;
             hud.Display(false, false, false, false);
             hud.Menu("Arena livre", "Treine com qualquer rival. Seu progresso na história fica guardado.", Choose,
-                new[] { Opponent(1), Opponent(2), Opponent(3), "Treino com Bruma", "Voltar" });
+                new[] { Opponent(1), Opponent(2), Opponent(3), "Espada com Bruma", "Aula de esquiva", "Voltar" });
         }
 
         void BeginFight(int round)
@@ -175,10 +185,10 @@ namespace Mare
             string message;
             if (!won) message = Combat.Round switch
             {
-                -1 => "Fique perto de Bruma, espere o dourado e esquive sem segurar a direção. Você só precisa conseguir uma vez.",
+                -1 => "Solte a direção e deixe Bruma se aproximar. Espere aparecer AGORA para esquivar. Uma esquiva perfeita basta.",
                 0 => "Ao acertar um corte, emende a Estocada antes que a janela de elo se feche.",
                 1 => "Lila sai de lado depois de atacar. Deixe que ela venha até você e use a Estocada para recuperar a distância.",
-                2 => "O giro de Balu atinge todos os lados. Espere o dourado para atravessar o golpe com a esquiva.",
+                2 => "O giro de Balu atinge todos os lados. Quando aparecer AGORA, esquive para atravessar o golpe.",
                 _ => "Se Bento levantar a guarda, circule até o flanco dele. Aproveite o instante depois da estocada."
             };
             else if (free) message = $"{Combat.Name} reconhece sua vitória.";
@@ -243,9 +253,21 @@ namespace Mare
             resume = Mode;
             Mode = ScreenMode.Pause;
             bool fighting = resume == ScreenMode.Match;
-            string guide = fighting ? "Perto do rival, os cortes são automáticos. Esquive no dourado e contra-ataque. Atacar pelo flanco aumenta o dano." :
-                "WASD move. F salta nos toldos. Espaço esquiva. E conversa. Procure os cinco pedaços de mapa pelos telhados e pelo cais.";
-            hud.Menu("Pausa", guide, "Controle     •     Analógico para mover, A confirma, B esquiva, RB salta, X e Y usam técnicas.",
+            string guide = !fighting
+                ? Mission(Stage) + ". Para completar a carta náutica, suba nos caixotes baixos e salte pelos toldos. Procure também no cais."
+                : Combat.Round < 0
+                    ? "Uma esquiva perfeita basta. Fique no alcance de Bruma, solte a direção e esquive quando aparecer AGORA."
+                    : "Os cortes saem sozinhos de perto. Esquive no AGORA para liberar o contra-ataque. Sem direção, Cupcake recua.";
+            string commands = !fighting ? Controls.UsingPad
+                ? "Analógico   Mover       RB   Saltar       B   Esquivar       A   Conversar"
+                : "WASD ou setas   Mover       Espaço   Saltar       Shift ou botão direito   Esquivar       E   Conversar"
+                : Controls.UsingPad
+                ? "B   Esquivar      X   Estocada ou contra-ataque      Y   Giro"
+                : "Shift ou botão direito   Esquivar      J ou clique esquerdo   Estocada ou contra-ataque      K   Giro";
+            if (fighting && Combat.Round < 0)
+                commands = Controls.UsingPad ? "B   Esquivar          A   Confirmar          Start   Retomar" :
+                    "Shift ou botão direito   Esquivar          Enter   Confirmar          Esc   Retomar";
+            hud.Menu("Pausa", guide, commands,
                 fighting ? new[] { "Retomar", "Reiniciar duelo", "Opções", free ? "Trocar adversário" : "Voltar à cidade", "Menu principal" } :
                 new[] { "Retomar", "Opções", "Menu principal" });
         }
@@ -258,16 +280,45 @@ namespace Mare
 
         void Options(int choice = 0)
         {
-            if (Mode != ScreenMode.Options) previous = Mode;
+            if (Mode != ScreenMode.Options && Mode != ScreenMode.Accessibility) previous = Mode;
             Mode = ScreenMode.Options;
-            hud.Menu("Opções", "Selecione uma linha para mudar o ajuste.", Choose,
-                new[] { $"Música     {sound.Music * 10}%", $"Efeitos     {sound.Effects * 10}%", shake ? "Tremor de câmera     Sim" : "Tremor de câmera     Não", "Voltar" }, false, choice);
+            hud.Menu("Opções", "Ajuste o volume ou personalize os avisos, os efeitos e os controles dos duelos em Acessibilidade.", Choose,
+                new[] { $"Música     {sound.Music * 10}%", $"Efeitos     {sound.Effects * 10}%",
+                    "Acessibilidade", "Voltar" }, false, choice);
+        }
+
+        void Accessibility(int choice = 0)
+        {
+            Mode = ScreenMode.Accessibility;
+            string Option(string label, bool on) => label + (on ? "     Sim" : "     Não");
+            hud.Menu("Acessibilidade", "", Choose, new[] {
+                Option("Alto contraste", Combat.HighContrast),
+                Option("Reduzir movimento", Combat.ReduceMotion),
+                Option("Reduzir clarões", Combat.ReduceFlashes),
+                Option("Tempo extra na esquiva", Combat.ExtraTime),
+                Option("Mira automática", autoAim), "Voltar"
+            }, false, choice);
+            ExplainOption();
+        }
+
+        void ExplainOption()
+        {
+            hud.Describe(hud.Selected switch
+            {
+                0 => "Reforça os contornos no chão, amplia os avisos de combate e escurece o fundo dos textos.",
+                1 => "Desliga os tremores, o zoom dos golpes e os rastros. Os avisos de perigo continuam visíveis.",
+                2 => "Suaviza os brilhos da arena e remove o clarão nos personagens quando recebem um golpe.",
+                3 => "Desacelera o duelo quando aparece AGORA. A esquiva começa assim que você aperta o botão.",
+                4 => "Cupcake mira no rival durante o duelo, mesmo quando você ataca com o mouse.",
+                _ => "As alterações são salvas automaticamente."
+            });
         }
 
         void MenuInput(Controls c)
         {
             int prior = hud.Selected;
             int pick = hud.Select(c);
+            if (Mode == ScreenMode.Accessibility && hud.Selected != prior) ExplainOption();
             if (hud.Selected != prior || pick >= 0 || c.back) sound.Play("click", .55f);
             if (pick < 0 && !c.back) return;
             switch (Mode)
@@ -286,8 +337,8 @@ namespace Mare
                     if (pick == 1) Load(true); else Title();
                     break;
                 case ScreenMode.Sparring:
-                    if (c.back || pick == 4) Title();
-                    else { free = true; BeginFight((pick + 1) % 4); }
+                    if (c.back || pick == 5) Title();
+                    else { free = true; BeginFight(pick switch { 3 => 0, 4 => -1, _ => pick + 1 }); }
                     break;
                 case ScreenMode.Options:
                     if (c.back || pick == 3)
@@ -295,11 +346,41 @@ namespace Mare
                         if (previous == ScreenMode.Title) Title();
                         else { Mode = resume; Pause(); }
                     }
+                    else if (pick == 2) Accessibility();
+                    else { sound.Adjust(pick == 0); Options(pick); }
+                    break;
+                case ScreenMode.Accessibility:
+                    if (c.back || pick == 5)
+                    {
+                        Options(2);
+                    }
                     else
                     {
-                        if (pick == 2) { shake = !shake; PlayerPrefs.SetInt("shake", shake ? 1 : 0); PlayerPrefs.Save(); }
-                        else sound.Adjust(pick == 0);
-                        Options(pick);
+                        switch (pick)
+                        {
+                            case 0:
+                                Combat.HighContrast = !Combat.HighContrast;
+                                PlayerPrefs.SetInt("highContrast", Combat.HighContrast ? 1 : 0);
+                                break;
+                            case 1:
+                                Combat.ReduceMotion = !Combat.ReduceMotion;
+                                PlayerPrefs.SetInt("shake", Combat.ReduceMotion ? 0 : 1);
+                                break;
+                            case 2:
+                                Combat.ReduceFlashes = !Combat.ReduceFlashes;
+                                PlayerPrefs.SetInt("reduceFlashes", Combat.ReduceFlashes ? 1 : 0);
+                                break;
+                            case 3:
+                                Combat.ExtraTime = !Combat.ExtraTime;
+                                PlayerPrefs.SetInt("extraDodgeTime", Combat.ExtraTime ? 1 : 0);
+                                break;
+                            case 4:
+                                autoAim = !autoAim;
+                                PlayerPrefs.SetInt("autoAim", autoAim ? 1 : 0);
+                                break;
+                        }
+                        PlayerPrefs.Save();
+                        Accessibility(pick);
                     }
                     break;
                 case ScreenMode.Pause:
@@ -327,11 +408,15 @@ namespace Mare
                 Pause();
         }
 
-        void Update() => Advance(Controls.Read(), Mathf.Min(.075f, Time.unscaledDeltaTime));
+        void OnEnable() => input.Enable();
+        void OnDisable() => input.Disable();
+
+        void Update() => Advance(input.Read(Mode is ScreenMode.City or ScreenMode.Match),
+            Mathf.Min(.075f, Time.unscaledDeltaTime));
 
         public void Advance(Controls c, float dt)
         {
-            bool paused = Mode is ScreenMode.Pause or ScreenMode.Options;
+            bool paused = Mode is ScreenMode.Pause or ScreenMode.Options or ScreenMode.Accessibility;
             float distance = Mode is ScreenMode.Title or ScreenMode.Ship or ScreenMode.Credits ? 0 : Mathf.Max(0, 28 - City.Position.x);
             sound.Mix(Mode == ScreenMode.Match || (paused && resume == ScreenMode.Match && Combat.Fight != null), paused, distance, dt);
             if (Mode is ScreenMode.City or ScreenMode.Match && (c.back || hud.PausePressed(c)))
@@ -341,13 +426,15 @@ namespace Mare
                 return;
             }
             hud.ResolveClick(ref c);
+            if (c.mouseAim && cam.pixelRect.Contains(c.pointer) && (Mode == ScreenMode.City || (Mode == ScreenMode.Match && !autoAim)))
+                c.aim = PointerDirection(c.pointer);
             clock += dt;
             town.Boat.rotation = Quaternion.Euler(Mathf.Sin(clock * 1.73f) * 1.1f, 0, Mathf.Sin(clock * 1.29f) * 1.4f);
             switch (Mode)
             {
                 case ScreenMode.City: Explore(c, dt); break;
                 case ScreenMode.Talk:
-                    City.FacePartner(hero, dt);
+                    City.FacePartner(hero, dt, conversation[line].Who == "Cupcake");
                     AdvanceText(c);
                     break;
                 case ScreenMode.Match:
@@ -368,23 +455,56 @@ namespace Mare
                     return;
             }
             Shader.SetGlobalFloat(harborTime, clock);
-            Shader.SetGlobalVector(duelLight, Mode == ScreenMode.Match ? new Vector4(Combat.Center.x, 0, 0, 1) : Vector4.zero);
+            Shader.SetGlobalVector(duelLight, Mode == ScreenMode.Match ? new Vector4(Combat.Center.x, Combat.Focus, 0, 1) : Vector4.zero);
             if (Mode != ScreenMode.Ship && Mode != ScreenMode.Credits)
                 town.Boat.position = dock + Vector3.up * (.04f * Mathf.Sin(clock * 1.74f));
             town.Animate(clock);
             if (Mode == ScreenMode.City || Mode == ScreenMode.Match || Mode == ScreenMode.Talk)
             {
-                City.Animate(dt, clock);
                 bool fighting = Mode == ScreenMode.Match;
+                City.Animate(dt, clock, Mode == ScreenMode.Talk && conversation[line].Who != "Cupcake",
+                    fighting ? Combat.Applause : 0);
                 ink.Draw(dt, hero.Root.position, fighting ? 0 : City.Floor, Combat.Fight, Combat.Center, fighting, Mode == ScreenMode.Talk);
             }
             if (Mode is ScreenMode.City or ScreenMode.Talk or ScreenMode.Match or ScreenMode.Ship) Follow(dt);
             if (Mode == ScreenMode.City)
             {
                 string prompt = Contact(Stage) < 0 && City.OnPier ? "Embarcar" : City.Near;
-                hud.World(cam, City.Goal(Stage), Mission(Stage), prompt, Place(City.Position.x), Money, City.Pages, dt);
+                hud.World(cam, City, Stage, prompt, Money, dt);
             }
+            if (Mode == ScreenMode.Match) hud.PositionActionCue(cam, hero.Root.position);
             hud.Tick(cam, dt);
+        }
+
+        Vector2 PointerDirection(Vector2 pointer)
+        {
+            // A ray through the rival's head or feet still targets their position on the ring.
+            if (Mode == ScreenMode.Match)
+            {
+                var duel = Combat.Fight;
+                Vector3 rival = Combat.Center + duel.Rival.Position.XZ();
+                Vector2 feet = cam.WorldToScreenPoint(rival);
+                Vector2 head = cam.WorldToScreenPoint(rival + Vector3.up * 1.95f);
+                Vector2 axis = head - feet;
+                float along = Mathf.Clamp(Vector2.Dot(pointer - feet, axis) / axis.sqrMagnitude, .15f, .85f);
+                if ((pointer - feet - along * axis).sqrMagnitude <= .04f * axis.sqrMagnitude)
+                    return (duel.Rival.Position - duel.Hero.Position).normalized;
+            }
+
+            // Elsewhere, project the pointer at sword height.
+            Vector3 origin = hero.Root.position + Vector3.up * 1.02f;
+            if (Mode == ScreenMode.City)
+            {
+                Vector2 center = cam.WorldToScreenPoint(origin);
+                float radius = cam.pixelHeight * (cursorNearHero ? .071f : .044f);
+                cursorNearHero = (center - pointer).sqrMagnitude < radius * radius;
+                if (cursorNearHero) return Vector2.zero;
+            }
+            Ray ray = cam.ScreenPointToRay(pointer);
+            var plane = new Plane(Vector3.up, origin);
+            if (!plane.Raycast(ray, out float distance)) return Vector2.zero;
+            Vector2 delta = (ray.GetPoint(distance) - origin).Flat();
+            return delta.sqrMagnitude < .01f ? hero.Root.forward.Flat() : delta.normalized;
         }
 
         Vector2 RotateInput(Vector2 move)
@@ -411,8 +531,15 @@ namespace Mare
                 angle = 24.5f + 14f * overlap;
                 goal = Combat.Target + Vector3.up * 1.18f;
                 zoom = 3.35f + Mathf.Max(0, Combat.Distance - 2.55f) * .35f;
-                if (Combat.Fight.Won || Combat.Fight.Lost)
+                if (!Combat.ReduceMotion && (Combat.Fight.Won || Combat.Fight.Lost))
+                {
                     zoom = Mathf.Max(2.75f, zoom - .55f);
+                    float victory = Combat.VictoryPose;
+                    zoom = Mathf.Lerp(zoom, 1.84f, victory);
+                    angle = Mathf.Lerp(angle, 12, victory);
+                    yaw *= 1 - victory;
+                    goal = Vector3.Lerp(goal, hero.Root.position + Vector3.up * .92f, victory);
+                }
             }
             else if (sailing)
             {
@@ -432,7 +559,9 @@ namespace Mare
             }
             else
             {
-                goal += Vector3.ClampMagnitude(City.Velocity, 6) * .15f;
+                var ahead = Vector3.ClampMagnitude(City.Velocity, Footwork.RunSpeed) * (Combat.ReduceMotion ? .05f : .115f);
+                lookAhead = Vector3.Lerp(lookAhead, ahead, 1 - Mathf.Exp(-10 * dt));
+                goal += lookAhead;
                 goal.y -= City.Position.y * .49f;
                 float coast = Mathf.SmoothStep(0, 1, (City.Position.x - 20) / 10);
                 goal.x += coast * 1.38f;
@@ -452,8 +581,8 @@ namespace Mare
             float pitch = Mathf.SmoothDampAngle(cam.transform.eulerAngles.x, angle, ref pitchSpeed, .24f, 500, dt);
             float heading = Mathf.SmoothDampAngle(cam.transform.eulerAngles.y, yaw, ref headingSpeed, fight ? .20f : .27f, fight ? 96 : 240, dt);
             cam.transform.rotation = Quaternion.Euler(pitch, heading, 0);
-            size = Mathf.SmoothDamp(size, zoom - (fight ? Combat.Zoom : 0), ref camSpeed, fight ? .13f : .22f, 200, dt);
-            var tremor = shake && fight ? Combat.Impulse : Vector3.zero;
+            size = Mathf.SmoothDamp(size, zoom - (fight && !Combat.ReduceMotion ? Combat.Zoom : 0), ref camSpeed, fight ? .13f : .22f, 200, dt);
+            var tremor = fight ? Combat.Impulse : Vector3.zero;
             cam.transform.position = focus + tremor - cam.transform.forward * (size / Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * .5f));
         }
     }

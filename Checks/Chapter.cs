@@ -73,6 +73,21 @@ void Win()
 
 try
 {
+    // Replay the lesson from the arena without creating campaign progress.
+    Frame(new Controls { next = true });
+    Use();
+    for (int i = 0; i < 4; i++) Frame(new Controls { next = true });
+    Use();
+    Check(game.Mode == Mode.Match && game.Combat.Round == -1, "Aula de esquiva indisponível");
+    for (int i = 0; i < 180 && !game.Combat.Fight.DodgeNow; i++) Frame();
+    Check(game.Combat.Fight.DodgeNow, "A aula não mostrou a janela de esquiva");
+    Frame(new Controls { dodge = true });
+    for (int i = 0; i < 120 && game.Mode == Mode.Match; i++) Frame();
+    Check(game.Mode == Mode.Result && game.Combat.Fight.Won && !PlayerPrefs.HasKey(slot),
+        "Uma esquiva perfeita deveria concluir o treino livre sem gravar a campanha");
+    Frame(new Controls { back = true });
+    Frame(new Controls { back = true });
+    Check(game.Mode == Mode.Title, "A arena não voltou ao menu");
     Frame(new Controls { previous = true });
     Frame(new Controls { next = true });
     Use();
@@ -109,6 +124,38 @@ try
     Go(-23, 1.45f);
     foreach (int hz in new[] { 30, 60, 120 })
     {
+        float dt = 1f / hz;
+        var start = new Vector3(-2.8f, 0, -.6f);
+        void Run(Vector2 move, int count)
+        {
+            for (int i = 0; i < count; i++) game.Advance(new Controls { move = move }, dt);
+        }
+        game.City.Reset(start, 31);
+        Run(Vector2.right, 1);
+        Check(game.City.Position.x > start.x, $"Arrancada atrasada a {hz} Hz");
+        Run(Vector2.right, hz / 10 - 1);
+        float fraction = game.City.Velocity.x / Footwork.RunSpeed;
+        Check(fraction > .25f && fraction < .5f, $"Arrancada fora da curva a {hz} Hz");
+        Run(Vector2.right, hz / 2);
+        float release = game.City.Position.x;
+        Check(Mathf.Abs(game.City.Velocity.x - Footwork.RunSpeed) < .001f, "Velocidade máxima incorreta");
+        Run(Vector2.zero, hz / 4);
+        float coast = game.City.Position.x - release;
+        Check(coast > .38f && coast < .47f && game.City.Velocity == Vector3.zero, $"Freada a {hz} Hz, {coast}");
+        Run(Vector2.left, hz / 2);
+        float turn = game.City.Position.x;
+        Run(Vector2.right, hz * 2 / 15);
+        Check(game.City.Velocity.x > 0 && turn - game.City.Position.x < coast, "A meia-volta não freou a corrida");
+        Run(Vector2.right, hz / 2);
+        Run(Vector2.up, 1);
+        Check(game.City.Velocity.x > 0 && game.City.Velocity.z > 0, "Curva sem inércia");
+        game.Advance(new Controls { move = Vector2.left, dodge = true }, dt);
+        Check(game.City.Dashing && game.City.Velocity.x < -Footwork.RunSpeed, "A inércia atrasou a esquiva");
+        game.City.Reset(start, 31);
+        Check(!game.City.Dashing && game.City.Velocity == Vector3.zero, "Impulso residual após reiniciar");
+        Run(.4f * Vector2.one.normalized, hz / 2);
+        Check(Mathf.Abs(game.City.Velocity.magnitude - .4f * Footwork.RunSpeed) < .001f, "Perdeu o passo analógico");
+
         game.City.Reset(new Vector3(-23, 0, 1.45f), 31);
         for (int i = 0; i < hz; i++)
         {

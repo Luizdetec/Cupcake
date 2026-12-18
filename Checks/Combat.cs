@@ -19,6 +19,42 @@ Check(backward.CounterLeft>0, "A esquiva para trás não abriu a resposta");
 for(int tick=0;tick<16;tick++) backward.Step(Vector2.zero,false,tick==0,false);
 Check(ripostes==1, "O contra-ataque após o recuo da estocada de Bento deveria atingir uma vez. Acertos: "+ripostes);
 
+var walk = new Duel(1);
+walk.Step(Vector2.up, false, false, false);
+Check(walk.Hero.Velocity.y > 0 && walk.Hero.Velocity.y < .2f * Footwork.DuelSpeed, "Arrancada brusca no duelo");
+for (int i=0; i<13; i++) walk.Step(Vector2.up, false, false, false);
+Check(Mathf.Abs(walk.Hero.Velocity.y - Footwork.DuelSpeed) < .001f, "Arrancada longa no duelo");
+walk.Step(Vector2.zero, false, false, false);
+Check(walk.Hero.Velocity.y > 0 && walk.Hero.Velocity.y < Footwork.DuelSpeed, "Freada brusca no duelo");
+for (int i=0; i<9; i++) walk.Step(Vector2.zero, false, false, false);
+Check(walk.Hero.Velocity == Vector2.zero, "Deslize no duelo");
+
+var strafe = new Duel(1);
+strafe.Step(Vector2.left, false, false, false, Vector2.right);
+Check(strafe.Hero.Velocity.x < 0 && strafe.Hero.Facing == Vector2.right, "Recuar desviou a mira");
+strafe.Step(Vector2.up, true, false, false, Vector2.right);
+Check(strafe.Hero.Velocity.y > Footwork.DuelSpeed && strafe.Hero.Facing == Vector2.right,
+    "A esquiva lateral demorou ou desviou a mira");
+
+var aimed = new Duel(0);
+for (int i=0; i<65; i++) aimed.Step(Vector2.zero, false, false, false, Vector2.left);
+Check(aimed.Hero.Action=="idle" && !aimed.InRange && aimed.Rival.Hp==aimed.Rival.MaxHp,
+    "Cupcake atacou de costas para o rival");
+for (int i=0; i<10; i++) aimed.Step(Vector2.zero, false, false, false, Vector2.right);
+Check(aimed.Rival.Hp < aimed.Rival.MaxHp, "Mirar no rival não iniciou o corte automático");
+int remaining = aimed.Rival.Hp;
+for (int i=0; i<12; i++) aimed.Step(Vector2.zero, false, i==0, false, Vector2.left);
+Check(aimed.Hero.Facing == Vector2.left && aimed.Rival.Hp==remaining, "A Estocada ignorou a mira");
+
+var answer = new Duel(3);
+for (int i=0; i<240 && answer.WarningProgress<.85f; i++)
+    answer.Step(Vector2.zero, false, false, false, Vector2.right);
+answer.Step(Vector2.zero, true, false, false, Vector2.right);
+for (int i=0; i<20; i++) answer.Step(Vector2.zero, false, false, false, Vector2.right);
+Check(answer.CounterLeft>0, "A esquiva com mira não abriu o contra-ataque");
+for (int i=0; i<8; i++) answer.Step(Vector2.zero, false, i==0, false, Vector2.right);
+Check(answer.Hero.Action=="counter" && answer.Rival.Hp<answer.Rival.MaxHp, "O contra-ataque mirado não acertou");
+
 var cancel = new Duel(1);
 for(int tick=0;tick<90 && cancel.Hero.Action!="attack";tick++)
     cancel.Step(Vector2.right,false,false,false);
@@ -45,6 +81,104 @@ var start=flanking.Origin;
 for (int i=0;i<19;i++)
     flanking.Step(new Vector2(.85f,.53f),i==0,false,false);
 Check(flanking.Warning && flanking.Origin==start && !flanking.Threatened,"O aviso não permaneceu na direção anunciada");
+
+// The first and last advertised frames must both qualify, including a neutral backstep.
+for (int round = -1; round <= 3; round++)
+{
+    foreach (int delay in new[] { -1, 0, 11 })
+    {
+        var timing = new Duel(round);
+        int perfect = 0;
+        timing.Cue += (kind, a, b, n) => { if (kind == "perfect") perfect++; };
+        for (int tick = 0; tick < 240 && !timing.Warning; tick++)
+            timing.Step(Vector2.zero, false, false, false);
+        Check(timing.Warning, "Faltou o aviso da rodada " + round);
+        timing.Step(Vector2.zero, false, false, false);
+        int windup = Mathf.RoundToInt(1 / timing.WarningProgress);
+        for (int warningAge = 1; warningAge < windup - 12 + delay; warningAge++)
+            timing.Step(Vector2.zero, false, false, false);
+        Check(timing.DodgeNow == (delay >= 0), "Sinal de esquiva fora de hora na rodada " + round);
+        timing.Step(Vector2.zero, true, false, false);
+        Check(!timing.DodgeNow, "Sinal ativo durante a recuperação");
+        if (delay < 11)
+            Check(timing.DodgedInTime == (delay == 0), "Instrução incorreta durante o recuo");
+        for (int i = 0; i < 14; i++) timing.Step(Vector2.zero, false, false, false);
+        Check(perfect == (delay >= 0 ? 1 : 0), "Esquiva não bate com o aviso na rodada " + round);
+    }
+}
+
+// A single press must survive every valid dodge timing until the first legal response.
+for (int round = 0; round <= 3; round++)
+for (int delay = 0; delay < 12; delay++)
+for (int press = 0; press <= 12; press++)
+{
+    var early = new Duel(round);
+    int perfect = 0, arts = 0, counters = 0;
+    early.Cue += (kind, a, b, n) =>
+    {
+        if (kind == "perfect") perfect++;
+        if (kind == "art") arts++;
+        if (kind == "counter") counters++;
+    };
+    for (int tick = 0; tick < 240 && !early.DodgeNow; tick++) early.Step(Vector2.zero, false, false, false);
+    for (int tick = 0; tick < delay; tick++) early.Step(Vector2.zero, false, false, false);
+    Check(early.DodgeNow, "Faltou a janela de resposta");
+    int response = Math.Max(5, Math.Max(12 - delay, press));
+    for (int tick = 0; tick < 35; tick++)
+    {
+        early.Step(Vector2.zero, tick == 0, tick == press, false);
+        if (tick < response) Check(early.Hero.Action == "dodge", "O contra-ataque interrompeu a esquiva");
+        if (tick == response) Check(early.Hero.Action == "counter", "Comando perdido durante a esquiva");
+    }
+    Check(perfect == 1 && arts == 1 && counters == 1 && early.CounterFraction == 0,
+        $"Erro na rodada {round}, esquiva no passo {delay}, resposta {press} passos depois");
+}
+
+// Keep the last visible opportunity usable, then expire it on the next step.
+foreach (int extra in new[] { 0, 1 })
+{
+    var late = new Duel(0);
+    for (int tick = 0; tick < 240 && !late.DodgeNow; tick++) late.Step(Vector2.zero, false, false, false);
+    for (int tick = 0; tick < 12; tick++) late.Step(Vector2.zero, tick == 0, false, false);
+    Check(late.CounterFraction == 1, "A esquiva sem ataque não abriu a resposta");
+    for (int tick = 0; tick < 101 + extra; tick++) late.Step(Vector2.zero, false, false, false);
+    Check((late.CounterLeft > 0) == (extra == 0) && Mathf.Approximately(late.CounterFraction, (1 - extra) / 102f),
+        "Duração incorreta do contra-ataque");
+    late.Step(Vector2.zero, false, true, false);
+    Check(late.Hero.Action == (extra == 0 ? "counter" : "thrust"), "O golpe divergiu da indicação final");
+
+    var link = new Duel(0);
+    for (int tick = 0; tick < 150 && !link.CanChain; tick++) link.Step(Vector2.zero, false, false, false);
+    for (int tick = 0; tick < 18 + extra; tick++) link.Step(Vector2.zero, false, false, false);
+    Check(link.CanChain == (extra == 0), "Duração incorreta do elo");
+    int hp = link.Rival.Hp;
+    for (int tick = 0; tick < 10; tick++) link.Step(Vector2.zero, false, tick == 0, false);
+    Check(hp - link.Rival.Hp == (extra == 0 ? 25 : 18), "Bônus de elo fora da janela anunciada");
+}
+
+// Balu can start his next swing while the previous counter is still available.
+var twice = new Duel(2);
+int perfects = 0, replies = 0;
+twice.Cue += (kind, a, b, n) =>
+{
+    if (kind == "perfect") perfects++;
+    if (kind == "counter") replies++;
+};
+for (int tick = 0; tick < 240 && !twice.DodgeNow; tick++) twice.Step(Vector2.zero, false, false, false);
+twice.Step(Vector2.right, true, false, false);
+for (int tick = 0; tick < 150 && !twice.DodgeNow; tick++)
+    twice.Step((twice.Rival.Position - twice.Hero.Position).normalized, false, false, false);
+Check(twice.DodgeNow && twice.CounterLeft > 0, "Não houve duas janelas seguidas");
+for (int tick = 0; tick < 35; tick++) twice.Step(Vector2.zero, tick == 0, tick == 1, false);
+Check(perfects == 2 && replies == 1, "A resposta anterior cancelou a segunda esquiva");
+
+var queued = new Duel(1);
+queued.Step(Vector2.left, true, false, false);
+for (int i = 0; i < 28; i++) queued.Step(Vector2.zero, false, false, false);
+queued.Step(Vector2.up, true, false, false);
+for (int i = 0; i < 5; i++) queued.Step(Vector2.zero, false, false, false);
+Check(queued.Hero.Action == "dodge" && queued.Hero.Velocity.y > 10,
+    "A direção do toque foi perdida durante a recarga da esquiva");
 
 var rng = new System.Random(751);
 for(int index=0;index<36;index++)

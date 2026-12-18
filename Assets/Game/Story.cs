@@ -36,15 +36,23 @@ namespace Mare
 
         public static string Mission(Chapter step) => step switch
         {
-            Chapter.Boat => "Veja o barco de Tito no cais",
+            Chapter.Boat => "Fale com Tito no cais",
             Chapter.Enter => "Inscreva-se com Bento na praça",
             Chapter.Dodge => "Encontre Bruma no pátio",
-            Chapter.Blade => "Treine com a espada de Bruma",
+            Chapter.Blade => "Aprenda a atacar com Bruma",
             Chapter.Quarter => "Volte à praça para as quartas",
             Chapter.Semi => "Dispute a semifinal na praça",
             Chapter.Final => "Enfrente Bento na final",
             Chapter.Prize => "Compre o barco de Tito no cais",
             _ => "Embarque no fim do píer"
+        };
+
+        public static string Destination(Chapter step) => Contact(step) switch
+        {
+            0 => "Tito",
+            1 => "Bento",
+            2 => "Bruma",
+            _ => "Píer"
         };
 
         public static int Contact(Chapter step) => step switch
@@ -78,11 +86,15 @@ namespace Mare
             Chapter.Dodge => new[]{
                 Bruma("Vi você escapar de três peixeiros com um linguado na boca. Quero ver se escapa de mim."),
                 Cupcake("Dois peixeiros. O terceiro era o dono do prato.",9),
-                Bruma(Controls.UsingPad?"Fique ao alcance do sabre. Quando o aviso ficar dourado, esquive com B. Quero ver o fio passar raspando.":"Fique ao alcance do sabre. Quando o aviso ficar dourado, esquive com Espaço. Quero ver o fio passar raspando.")
+                Bruma(Controls.UsingPad
+                    ? "Solte o analógico e me deixe chegar perto. Quando aparecer AGORA, aperte B uma vez. Quero ver o fio passar raspando."
+                    : "Fique parada e me deixe chegar perto. Quando aparecer AGORA, aperte Shift ou clique com o botão direito uma vez.")
             },
             Chapter.Blade => new[]{
                 new Line(11,"Mestra Bruma","Nem um bigode a menos. Pegue meu sabre. Chegue perto e os cortes saem sozinhos. Pode continuar se movendo."),
-                Bruma(Controls.UsingPad?"Aperte X logo depois de um corte para emendar a Estocada. Depois de uma esquiva perfeita, X vira contra-ataque.":"Aperte J logo depois de um corte para emendar a Estocada. Depois de uma esquiva perfeita, J vira contra-ataque."),
+                Bruma(Controls.UsingPad
+                    ? "Aperte X logo depois de um corte para emendar a Estocada. Depois de uma esquiva perfeita, X vira contra-ataque."
+                    : "Logo depois de um corte, aperte J ou clique com o botão esquerdo para a Estocada. Após uma esquiva perfeita, use o mesmo comando para contra-atacar."),
                 Bruma(Controls.UsingPad?"Com a barra cheia, Y faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.":"Com a barra cheia, K faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.")
             },
             Chapter.Quarter => new[]{

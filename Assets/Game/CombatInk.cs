@@ -5,14 +5,18 @@ using static Mare.Ink;
 
 namespace Mare
 {
-    public sealed class CombatInk
+    public sealed partial class CombatInk
     {
+        public bool ReduceMotion { get; set; }
+        public bool ReduceFlashes { get; set; }
+        public bool HighContrast { get; set; }
+
         struct Burst
         {
             public Vector3 origin, velocity;
             public Color color;
             public float age, lifetime, radius;
-            public bool wave;
+            public bool wave, star, confetti;
         }
 
         struct Slash
@@ -42,6 +46,7 @@ namespace Mare
         void DrawWhirl(float dt)
         {
             if (swell <= 0) return;
+            if (ReduceMotion) { swell = 0; return; }
             swell = Mathf.Max(0, swell - dt);
             float p = 1 - swell / .43f;
             float radius = 1.05f + 1.3f * (1 - Mathf.Pow(1 - p, 3));
@@ -97,11 +102,29 @@ namespace Mare
 
         public void Wave(Vector3 origin, Color color, float radius)
         {
+            if (ReduceMotion) return;
             bursts.Add(new Burst { origin = origin, color = color, radius = radius, wave = true, lifetime = .34f });
+        }
+
+        public void Scuff(Vector3 feet, Vector3 travel)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, travel);
+            for (int i = 0; i < 4; i++)
+            {
+                float spread = (i - 1.5f) * .64f;
+                bursts.Add(new Burst
+                {
+                    origin = feet + .07f * Vector3.up + .17f * travel + .14f * spread * side,
+                    velocity = (.95f + .23f * i) * travel + spread * side + (.73f + .14f * (i % 2)) * Vector3.up,
+                    color = Paper, lifetime = .18f + .013f * i, radius = .025f
+                });
+            }
         }
 
         public void Spray(Vector3 at, Color tint, int count, float force)
         {
+            if (ReduceMotion) return;
+            if (ReduceFlashes) count = (count + 2) / 3;
             for (int i = 0; i < count; i++)
             {
                 Vector3 velocity = Random.onUnitSphere;
@@ -119,6 +142,11 @@ namespace Mare
 
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
         {
+            if (ReduceFlashes)
+            {
+                float peak = color.maxColorComponent;
+                if (peak > 1) color = Alpha(color / peak, color.a);
+            }
             int index = vertices.Count;
             vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
             for (int i = 0; i < 4; i++) colors.Add(color);
@@ -146,18 +174,35 @@ namespace Mare
             Vector3 origin = offset + d.Origin.XZ(.087f);
             float yaw = Mathf.Atan2(d.Aim.x, d.Aim.y) * Mathf.Rad2Deg;
             bool danger = d.Threatened;
-            bool perfect = d.PerfectWindow && danger && d.DodgeReady >= 1;
+            bool perfect = d.DodgeNow;
             Color tint = perfect ? Gold : danger ? Coral : Mint;
             float fill = d.Reach * d.WarningProgress;
-            Arc(origin, 0, d.Reach, Alpha(Navy.linear, danger ? .25f : .12f), yaw, d.HalfAngle);
-            Arc(origin, 0, fill, Alpha(tint.linear, danger ? .52f : .21f), yaw, d.HalfAngle);
-            Arc(origin, d.Reach - .068f, d.Reach, tint.linear * (perfect ? 2.35f : 1.35f), yaw, d.HalfAngle);
+            Arc(origin, 0, d.Reach, Alpha(Navy.linear, HighContrast ? .83f : danger ? .46f : .18f), yaw, d.HalfAngle);
+            Arc(origin, 0, fill, Alpha(tint.linear, danger ? .44f : .18f), yaw, d.HalfAngle);
+            float rim = HighContrast ? .115f : .068f;
+            Arc(origin, d.Reach - rim - .04f, d.Reach + .04f, Alpha(Navy.linear, HighContrast ? 1 : .8f), yaw, d.HalfAngle);
+            Arc(origin, d.Reach - rim, d.Reach, tint.linear * (perfect ? 2.35f : 1.35f), yaw, d.HalfAngle);
             Arc(origin, Mathf.Max(0, fill - .043f), fill, Alpha(Paper * 1.3f, danger ? .96f : .57f), yaw, d.HalfAngle);
-            if (perfect)
+            if (danger && d.CanDodge)
             {
                 var signal = offset + d.Hero.Position.XZ(.14f);
+                float radius = perfect || ReduceMotion ? .61f : Mathf.Lerp(1.02f, .61f, d.WarningProgress / d.PerfectStart);
                 for (int i = 0; i < 4; i++)
-                    Arc(signal, .50f, .56f, Gold.linear * 2.3f, i * 90 + clock * 220, 34);
+                {
+                    float width = HighContrast ? .061f : .035f;
+                    Arc(signal, radius - width - .032f, radius + width + .032f, Navy.linear, i * 90, 36);
+                    Arc(signal, radius - width, radius + width, perfect ? Gold.linear * 2.3f : Paper.linear, i * 90, 33);
+                    if (perfect)
+                    {
+                        var axis = i % 2 == 0 ? Vector3.forward : Vector3.right;
+                        if (i >= 2) axis = -axis;
+                        var side = Vector3.Cross(axis, Vector3.up);
+                        var at = signal + axis * .85f;
+                        Diamond(at, axis * .18f, side * .114f, Navy.linear);
+                        Diamond(at, axis * .123f, side * .073f, Gold.linear * 2);
+                    }
+                }
+                if (perfect) Arc(signal, .46f, .51f, Paper.linear * 1.75f);
             }
             if (d.HalfAngle < 180)
             {
@@ -165,7 +210,8 @@ namespace Mare
                 {
                     float angle = (yaw + sign * d.HalfAngle) * Mathf.Deg2Rad;
                     Vector3 line = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * d.Reach;
-                    Vector3 side = Vector3.Cross(line.normalized, Vector3.up) * .025f;
+                    Vector3 side = Vector3.Cross(line.normalized, Vector3.up) * (HighContrast ? .046f : .025f);
+                    Quad(origin - side * 2, origin + side * 2, origin + line + side * 2, origin + line - side * 2, Navy.linear);
                     Quad(origin - side, origin + side, origin + line + side, origin + line - side, tint.linear * 1.5f);
                 }
             }
@@ -211,7 +257,8 @@ namespace Mare
                     a = b;
                     edge = outer;
                 }
-                float flash = Mathf.Max(0, 1 - p * 1.74f) * cut.length;
+                if (ReduceFlashes || ReduceMotion) continue;
+                float flash = Mathf.Max(0, 1 - p * 1.74f) * cut.length * .78f;
                 for (int spoke = 0; spoke < 8; spoke++)
                 {
                     float angle = .38f + spoke * Mathf.PI / 4;
@@ -227,6 +274,7 @@ namespace Mare
         {
             bursts.Clear();
             slashes.Clear();
+            wakeCount = 0;
             swell = 0;
             mesh.Clear();
         }
@@ -261,7 +309,9 @@ namespace Mare
         {
             clock += dt;
             vertices.Clear(); colors.Clear(); indices.Clear();
-            DriftingPetals(player, ring);
+            if (ReduceMotion) bursts.Clear();
+            else DriftingPetals(player, ring);
+            DrawWake(player, duel);
             if (ring)
             {
                 var edge = center + Vector3.up * .055f;
@@ -270,9 +320,9 @@ namespace Mare
                 var target = center + duel.Rival.Position.XZ(.056f);
                 Contact(target, .50f);
                 for (int i = 0; i < 4; i++)
-                    Arc(target, .51f, .557f, duel.Exposed ? Gold.linear * 2 : Coral.linear, i * 90 + clock * 28, 36);
+                    Arc(target, .51f, .557f, duel.Exposed ? Gold.linear * 2 : Coral.linear, i * 90 + (ReduceMotion ? 0 : clock * 28), 36);
                 if (duel.CounterLeft > 0)
-                    Arc(target, .61f, .65f, Mint.linear * 1.5f, 90, 180 * Mathf.Clamp01(duel.CounterLeft / 1.7f));
+                    Arc(target, .61f, .68f, Mint.linear * 1.5f, 90, 180 * duel.CounterFraction);
             }
             var feet = new Vector3(player.x, floor + .038f, player.z);
             Contact(feet, .45f - Mathf.Clamp01((player.y - floor) * .6f) * .165f);
@@ -292,7 +342,9 @@ namespace Mare
                 if (p >= 1) { bursts.RemoveAt(i); continue; }
                 bursts[i] = b;
                 Color tint = Alpha(b.color.linear * 2.35f, 1 - p * p);
-                if (b.wave)
+                if (b.star || b.confetti)
+                    DrawSpark(b, p);
+                else if (b.wave)
                 {
                     float r = b.radius * (1 - (1 - p) * (1 - p));
                     Arc(b.origin, r, r + .11f * (1 - p), tint);

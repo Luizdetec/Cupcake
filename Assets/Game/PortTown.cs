@@ -21,6 +21,7 @@ namespace Mare
         readonly Material bay;
         readonly int boatData = Shader.PropertyToID("_Boat");
         readonly Transform boatFlag;
+        readonly Transform pierFlag;
 
         public Transform Boat { get; }
 
@@ -30,7 +31,7 @@ namespace Mare
             paint = Ink.Paint("FFFFFF");
             bay = new Material(Resources.Load<Shader>("Bay")) { name = "Baía de Ronrom" };
             BuildSea();
-            BuildShore();
+            pierFlag = BuildShore();
             BuildSkyline();
             BuildWest();
             BuildArena();
@@ -45,6 +46,7 @@ namespace Mare
             float wake = Mathf.SmoothStep(0, 1, (pos.x - 35) * 0.5f) * Mathf.SmoothStep(0, 1, (63 - pos.x) * 0.5f);
             bay.SetVector(boatData, new Vector4(pos.x, pos.z, time, wake));
             boatFlag.localRotation = Quaternion.Euler(Mathf.Sin(time * 3.2f) * 9f, Mathf.Sin(time * 2.3f) * 12f, 0);
+            pierFlag.localRotation = Quaternion.Euler(0, 11f * Mathf.Sin(time * 2.1f), 4f + 6f * Mathf.Sin(time * 2.8f));
         }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
@@ -199,7 +201,7 @@ namespace Mare
             sea.Make(root, bay, "Baía de Ronrom", false);
         }
 
-        void BuildShore()
+        Transform BuildShore()
         {
             var shore = new Batch();
             shore.Box(-10.5f, -1.2f, 11.5f, 75, 1.189f, 32.3f, Mortar);
@@ -270,10 +272,10 @@ namespace Mare
                 }
             }
             shore.Make(root, paint, "Cais de pedra e calçada de arenito");
-            BuildPier();
+            return BuildPier();
         }
 
-        void BuildPier()
+        Transform BuildPier()
         {
             var b = new Batch();
             b.Box(29.50f, -.245f, 0, 4.97f, .196f, 9.0f, 0x73473E);
@@ -318,8 +320,38 @@ namespace Mare
             LifeRing(b, 30.85f, .246f, 4.61f, .25f);
             b.Rod(V(28.32f, -.011f, -4.45f), V(28.32f, -.025f, -4.555f), .022f, .022f, 0xFFE3AB);
             b.Rod(V(30.85f, .55f, 4.65f), V(30.85f, .486f, 4.615f), .022f, .022f, 0xFFE3AB);
-            Lantern(b, 27.46f, 1.91f, 4.65f, .82f, true, .955f);
+            const float signX = 28.525f, pierZ = 4.65f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = signX + 1.065f * side;
+                b.Box(x, 0, pierZ, .196f, 3.33f, .207f, 0x8A5143);
+                b.Rod(V(x, 2.79f, pierZ), V(x - side * .47f, 3.31f, pierZ), .092f, .085f, 0x9C5F47, 6);
+                b.Rod(V(x - side * .485f, 3.26f, pierZ - .05f), V(x - side * .485f, 3.07f, pierZ - .05f), .026f, .026f, Indigo, 6);
+            }
+            b.Box(signX, 3.24f, pierZ, 2.51f, .194f, .262f, 0xA66D4B);
+            b.Box(signX, 2.43f, pierZ - .051f, 1.71f, .664f, .164f, Gold);
+            b.Box(signX, 2.49f, pierZ - .135f, 1.58f, .544f, .062f, 0x306768);
+            Inscription(b, "CAIS", signX, 2.58f, pierZ - .181f, .35f, Cream);
+            Lantern(b, 27.46f, 1.96f, pierZ - .235f, .89f);
+            b.Rod(V(29.59f, 3.38f, pierZ), V(29.59f, 3.67f, pierZ), .053f, .04f, 0x8A5143, 6);
+            b.Crown(29.59f, 3.67f, pierZ, .084f, .088f, .084f, Gold);
             b.Make(root, paint, "Píer da Sardinha");
+
+            var flag = new Batch();
+            Vector3 hoistTop = V(0, 0, 0), hoistBottom = V(0, -.51f, 0);
+            Vector3 upper = V(1.04f, .035f, -.03f), lower = V(.98f, -.45f, -.065f);
+            Vector3 notch = V(.77f, -.21f, -.105f);
+            Vector3 bandUpper = Vector3.Lerp(hoistTop, upper, .37f) - V(0, 0, .035f);
+            Vector3 bandLower = Vector3.Lerp(hoistBottom, lower, .37f) - V(0, 0, .057f);
+            flag.Quad(hoistTop, bandUpper, bandLower, hoistBottom, Cream);
+            flag.Quad(bandUpper, upper, notch, bandLower, 0x307779);
+            flag.Tri(bandLower, notch, lower, 0x307779);
+            flag.Quad(hoistBottom, bandLower, bandUpper, hoistTop, Shade(Cream, .94f));
+            flag.Quad(bandLower, notch, upper, bandUpper, Teal);
+            flag.Tri(lower, notch, bandLower, Teal);
+            Transform ensign = flag.Make(root, paint, "Bandeira do cais", false);
+            ensign.localPosition = V(29.59f, 3.61f, pierZ);
+            return ensign;
         }
 
         static void Rope(Batch b, Vector3 a, Vector3 c, float slack, float radius)
@@ -692,11 +724,16 @@ namespace Mare
                 string[] strokes;
                 switch (text[i])
                 {
+                    case 'A': strokes = new[] { "1017395760", "1454" }; break;
+                    case 'C': strokes = new[] { "5949291812204051" }; break;
+                    case 'E': strokes = new[] { "59191050", "1454" }; break;
                     case 'F': strokes = new[] { "101959", "1454" }; break;
+                    case 'I': strokes = new[] { "1959", "3930", "1050" }; break;
                     case 'O': strokes = new[] { "204051584929181120" }; break;
                     case 'R': strokes = new[] { "1019495855441450" }; break;
                     case 'N': strokes = new[] { "10195059" }; break;
                     case 'P': strokes = new[] { "10194958554414" }; break;
+                    case 'S': strokes = new[] { "59492918162444545351402011" }; break;
                     case 'T': strokes = new[] { "0969", "3930" }; break;
                     default: continue;
                 }
@@ -797,15 +834,32 @@ namespace Mare
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = -19 + side * 2.8f;
-                b.Rod(V(x, 0, 6.049f), V(x, 2.76f, 6.049f), .083f, .071f, 0x965748);
-                b.Crown(x, 2.79f, 6.049f, .101f, .153f, .101f, Gold);
+                b.Rod(V(x, 0, 6.049f), V(x, 3.37f, 6.049f), .11f, .079f, 0x965748);
+                b.Rod(V(x, 2.91f, 6.049f), V(x - side * .46f, 3.21f, 6.049f), .056f, .056f, 0x965748, 6);
+                b.Crown(x, 3.38f, 6.049f, .101f, .153f, .101f, Gold);
                 Banner(b, x, 2.52f, 5.97f, .761f, 1.47f, Teal);
                 b.Box(x, 0, 5.87f, 1.24f, .46f, .63f, 0xAF5440);
                 b.Box(x, .429f, 5.87f, 1.30f, .082f, .693f, Limestone);
                 Garland(b, V(x - .615f, .569f, 5.73f), 1.23f, 4, 0xE4516C);
                 Lantern(b, x + side * .857f, 1.54f, 5.92f, .91f, true);
             }
-            Pennants(b, V(-21.8f, 2.71f, 6.03f), V(-16.2f, 2.71f, 6.03f), 12, .378f);
+            b.Box(-19, 3.18f, 6.049f, 5.8f, .205f, .235f, 0x965748);
+            for (int side = -1; side <= 1; side += 2)
+                b.Box(-19 + side, 2.72f, 5.97f, .052f, .54f, .11f, Gold);
+            b.Box(-19, 2.18f, 5.91f, 2.86f, .614f, .187f, 0xAF7653);
+            b.Box(-19, 2.236f, 5.818f, 2.71f, .497f, .068f, 0x3D6967);
+            Inscription(b, "TREINO", -19, 2.315f, 5.772f, .331f, Cream);
+            b.Rod(V(-19, 3.43f, 5.97f), V(-19, 3.43f, 5.799f), .388f, .377f, Gold, 12);
+            b.Rod(V(-19, 3.43f, 5.8f), V(-19, 3.43f, 5.754f), .318f, .322f, 0x3D6967, 12);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 grip = V(-19 + side * .156f, 3.28f, 5.712f);
+                Vector3 guard = V(-19 + side * .09f, 3.353f, 5.712f);
+                Vector3 cross = V(side * .077f, .062f, 0);
+                b.Rod(grip, guard, .026f, .025f, Gold, 6);
+                b.Rod(guard - cross, guard + cross, .027f, .027f, Gold, 6);
+                b.Rod(guard, V(-19 - side * .169f, 3.627f, 5.712f), .039f, .013f, Cream, 6);
+            }
             Garland(b, V(-20.29f, .48f, 7.29f), 3.18f, 8, 0xED8258);
             for (int i = 0; i < 3; i++)
             {
@@ -875,39 +929,38 @@ namespace Mare
 
         static void Compass(Batch b, bool training)
         {
-            uint blue = training ? 0xA48972u : 0x31707Au;
+            uint blue = training ? 0x718778u : 0x31707Au;
             uint red = training ? 0xBA8B6Fu : 0xB85C47u;
             uint sand = training ? 0xD9AD87u : 0xE7BB90u;
+            const float rim = Duel.ArenaRadius;
             FloorRing(b, 4.39f, 4.39f, .003f, 96, sand, Shade(sand, 1.012f));
             FloorRing(b, 4.39f, .055f, .006f, 96, red, red);
-            FloorRing(b, 4.335f, .12f, .006f, 96, Cream, Shade(Cream, .93f));
-            FloorRing(b, 4.215f, .226f, .006f, 96, blue, Shade(blue, 1.11f));
-            FloorRing(b, 3.989f, .081f, .006f, 96, Cream, Cream);
-            FloorRing(b, 3.908f, .038f, .006f, 96, red, red);
-            FloorRing(b, .86f, .05f, .007f, 48, red, red);
+            FloorRing(b, 4.335f, 4.335f - rim - .09f, .006f, 96, Cream, Shade(Cream, .93f));
+            FloorRing(b, rim + .09f, .18f, .006f, 96, blue, Shade(blue, 1.08f));
+            FloorRing(b, rim - .09f, .073f, .006f, 96, Cream, Cream);
+            FloorRing(b, rim - .163f, .033f, .006f, 96, red, red);
+            FloorRing(b, .86f, .05f, .007f, 48, Shade(sand, .87f), Shade(sand, .87f));
             FloorRing(b, .81f, .81f, .007f, 48, Shade(sand, .93f), Shade(sand, .93f));
-            FloorRing(b, .736f, .036f, .01f, 48, 0xF8DBA8, 0xF8DBA8);
+            FloorRing(b, .736f, .036f, .01f, 48, Shade(sand, 1.1f), Shade(sand, 1.1f));
 
             Vector3 Polar(float a, float r, float y) => V(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
             for (int i = 0; i < 48; i++)
             {
                 float a = i * Mathf.PI / 24;
-                uint tile = i % 3 == 0 ? 0xFFD080u : 0xFFEBBAu;
-                b.Quad(Polar(a, 4.014f, .01f), Polar(a + .046f, 4.106f, .01f), Polar(a, 4.192f, .01f), Polar(a - .046f, 4.106f, .01f), tile);
-                if (i % 3 != 0) continue;
-                float reach = i % 12 == 0 ? 3.55f : i % 6 == 0 ? 2.43f : 1.50f;
+                uint tile = i % 6 == 0 ? Cream : Shade(Cream, .84f);
+                b.Quad(Polar(a, rim - .066f, .01f), Polar(a + .035f, rim, .01f), Polar(a, rim + .066f, .01f), Polar(a - .035f, rim, .01f), tile);
+                if (i % 6 != 0) continue;
+                float reach = i % 12 == 0 ? 3.36f : 2.24f;
                 Vector3 basePoint = Polar(a, .91f, .011f);
                 Vector3 top = Polar(a, reach, .011f);
-                b.Tri(basePoint, Polar(a + .162f, 1.135f, .011f), top, Shade(sand, .82f));
-                b.Tri(basePoint, top, Polar(a - .162f, 1.135f, .011f), Shade(sand, 1.09f));
-                if (i % 12 == 0)
-                    b.Quad(Polar(a, 3.59f, .012f), Polar(a + .028f, 3.71f, .012f), Polar(a, 3.83f, .012f), Polar(a - .028f, 3.71f, .012f), red);
+                b.Tri(basePoint, Polar(a + .162f, 1.135f, .011f), top, Shade(sand, .94f));
+                b.Tri(basePoint, top, Polar(a - .162f, 1.135f, .011f), Shade(sand, 1.06f));
             }
             void Pad(float x, float z, float rx, float rz)
             {
                 Vector3 center = V(x, .013f, z);
                 Vector3 P(int j) => center + V(rx * Mathf.Cos(j * Mathf.PI / 6), 0, rz * Mathf.Sin(j * Mathf.PI / 6));
-                for (int j = 0; j < 12; j++) b.Tri(center, P(j + 1), P(j), Shade(sand, .80f));
+                for (int j = 0; j < 12; j++) b.Tri(center, P(j + 1), P(j), Shade(sand, .82f));
             }
             Pad(0, -.17f, .34f, .224f);
             for (int i = -1; i <= 1; i += 2)
@@ -928,7 +981,16 @@ namespace Mare
 
             var b = new Batch();
             Arcade(b, 0, 8.78f, 3.02f, 2.32f, .74f, 0xDFAE86);
-            Banner(b, 0, 4.46f, 8.30f, 1.05f, 1.25f, 0xAC565A);
+            const uint tournament = 0x9E4350;
+            b.Box(0, 2.03f, 8.31f, 3.82f, .558f, .246f, 0xC08C68);
+            b.Box(0, 2.089f, 8.194f, 3.68f, .439f, .095f, tournament);
+            Inscription(b, "TORNEIO", 0, 2.153f, 8.126f, .31f, Cream);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = 1.44f * side;
+                Banner(b, x, 3.89f, 8.169f, .65f, 1.29f, tournament);
+                b.Crown(x, 2.276f, 8.12f, .073f, .073f, .037f, Gold, 6);
+            }
             for (int j = 0; j < 6; j++)
             {
                 float y = .121f * j;
