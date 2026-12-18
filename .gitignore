@@ -16,3 +16,6 @@
 .DS_Store
 /Assets/StreamingAssets/aa.meta
 /Assets/StreamingAssets/aa/
+
+# Skills locais dos agentes
+/.claude/
