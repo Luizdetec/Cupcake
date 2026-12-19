@@ -103,6 +103,9 @@ namespace Mare
             sound.Play(Sfx.Bell, .64f);
         }
 
+        // Forgets the commands waiting for the next tick, so a pause does not fire them on resume.
+        public void Release() => dodge = thrust = spin = false;
+
         void React(Cue cue, Vector2 from, Vector2 to, int damage)
         {
             var point = Center + to.XZ(1.02f);

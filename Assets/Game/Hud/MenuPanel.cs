@@ -26,7 +26,8 @@ namespace Mare
         readonly Row[] rows = new Row[6];
         Menu current;
         int size;
-        float opening;
+        // A click aimed at the screen this menu replaced must not pick one of its rows.
+        float opening, settle;
         Vector2 mouse;
         public int Selected => current.Selected;
         public bool Visible => menu.gameObject.activeSelf;
@@ -105,6 +106,7 @@ namespace Mare
             }
             Refresh();
             opening = settings.ReduceMotion ? 0 : .2f;
+            settle = .25f;
             Highlight(0);
         }
 
@@ -122,6 +124,7 @@ namespace Mare
         public void Tick(float dt)
         {
             opening = Mathf.Max(0, opening - dt);
+            settle = Mathf.Max(0, settle - dt);
             Highlight(dt);
             help.text = current.Help.Text;
         }
@@ -157,7 +160,7 @@ namespace Mare
                 {
                     if (!RectTransformUtility.RectangleContainsScreenPoint(rows[i].hit, mouse)) continue;
                     selected = i;
-                    clicked = c.click;
+                    clicked = c.click && settle <= 0;
                     break;
                 }
             }

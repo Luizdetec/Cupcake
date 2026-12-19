@@ -138,9 +138,10 @@ namespace Mare
         // Forgets the control the pointer pressed, so a new screen starts with the pointer free.
         public void Release() => controlPress = null;
 
-        public void ResolveClick(ref Controls input, ActionCue cue)
+        // On the first frame after a restart the HUD still shows the duel that ended, so route against the live one.
+        public void ResolveClick(ref Controls input, ActionCue cue, Duel live)
         {
-            if (duel == null || duel.Won || duel.Lost)
+            if (live == null || live.Won || live.Lost)
             {
                 input.thrust |= input.click;
                 return;
@@ -157,8 +158,8 @@ namespace Mare
                 if (input.click)
                 {
                     controlPress = input.pointer;
-                    input.thrust |= cue.Asking == ActionCue.Prompt.Counter && duel.CounterLeft > 0;
-                    input.dodge |= cue.Asking == ActionCue.Prompt.Dodge && duel.DodgeNow;
+                    input.thrust |= cue.Asking == ActionCue.Prompt.Counter && live.CounterLeft > 0;
+                    input.dodge |= cue.Asking == ActionCue.Prompt.Dodge && live.DodgeNow;
                 }
                 return;
             }

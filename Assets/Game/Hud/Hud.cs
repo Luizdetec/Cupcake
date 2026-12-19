@@ -88,6 +88,7 @@ namespace Mare
         }
 
         public void Refresh() => menu.Refresh();
+        public void ForgetCity() => port.Forget();
         public System.Action Select(Controls c) => menu.Select(c);
         public void Talk(string who, Hint line, int face) => dialogue.Talk(who, line, face);
         public void Sail(string text, float time) => ending.Sail(text, time);
@@ -112,11 +113,11 @@ namespace Mare
             return input.click && hover;
         }
 
-        public void ResolveClick(ref Controls input)
+        public void ResolveClick(ref Controls input, Duel live)
         {
             if (!input.click && !input.mouseAim) return;
             if (port.ResolveClick(ref input)) return;
-            if (fight.gameObject.activeSelf) battle.ResolveClick(ref input, cue);
+            if (fight.gameObject.activeSelf) battle.ResolveClick(ref input, cue, live);
         }
 
         public void Tick(Camera cam, float dt)

@@ -16,6 +16,7 @@ namespace Mare
         readonly SkinnedMeshRenderer body;
         readonly MeshRenderer steel;
         readonly MaterialPropertyBlock flashBlock = new();
+        readonly float idleClock;
         float clock, stride, walking, bank, landing, applause, lastFlash = -1;
         bool airborne;
         Vector3 previousHeading, course = Vector3.forward;
@@ -57,7 +58,7 @@ namespace Mare
                 steel.sharedMaterial = paint;
                 Tip = Pivot(weapon, "Blade tip", suit.Point);
             }
-            clock = .271f * (((int)role * 5) % 13);
+            clock = idleClock = .271f * (((int)role * 5) % 13);
             previousHeading = Root.forward;
             Pose(0, Vector3.zero, false, Act.Idle, 0, 0);
         }
@@ -73,8 +74,9 @@ namespace Mare
 
         Vector3 lastVelocity, worldAcceleration, dodgeAxis, leftFoot, rightFoot, leftHand, rightHand;
         Quaternion lastSword = Quaternion.identity;
-        float gaitSpeed, guard, stagger, actionTime = 1, tailDrag, tailTurn, scarfDrag, scarfTurn, talking;
-        Act lastAction = Act.Idle;
+        float gaitSpeed, guard, stagger, actionTime = 1, fading, tailDrag, tailTurn, scarfDrag, scarfTurn, talking;
+        // Null right after Place: there is no earlier pose to blend from.
+        Act? lastAction;
 
         public void Pose(float dt, Vector3 worldVelocity, bool armed, Act action, float phase, float flash,
             Vector3? targetWorld = null)
@@ -95,13 +97,16 @@ namespace Mare
             float p = Clamp01(phase);
             bool dodging = action == Act.Dodge;
             bool striking = action.IsStrike();
-            bool changed = action != lastAction;
+            bool changed = lastAction != null && action != lastAction;
             lastAction = action;
             actionTime = changed ? dt : Min(1, actionTime + dt);
             // Blend only the entrance. A strike must reach its authored pose on the contact tick.
-            float carry = (1 - Ramp(0, .091f, actionTime)) * Exp(-31 * dt);
-            if (striking) carry *= 1 - Ramp(.10f, .27f, p);
-            if (action == Act.Hurt || action == Act.Down) carry *= .52f;
+            // The share of the old pose is a function of time, and each frame keeps its ratio to the last frame's share.
+            float share = (1 - Ramp(0, .091f, actionTime)) * Exp(-31 * actionTime);
+            if (striking) share *= 1 - Ramp(.10f, .27f, p);
+            if (action == Act.Hurt || action == Act.Down) share *= Pow(.52f, 60 * actionTime);
+            float carry = changed ? share : fading > 0 ? Min(1, share / fading) : 0;
+            fading = share;
 
             Vector3 v = Root.InverseTransformDirection(worldVelocity);
             v.y = 0;

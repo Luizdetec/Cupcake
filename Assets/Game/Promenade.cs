@@ -180,7 +180,9 @@ namespace Mare
         public void FacePartner(CatRig hero, float dt, bool speaking)
         {
             velocity = Vector2.zero;
-            dash = dashBuffer = jumpBuffer = 0;
+            dash = dashBuffer = jumpBuffer = rising = 0;
+            // A conversation can start at the beginning of a hop. Settle on the floor instead of hanging there.
+            Position = Position.Flat().XZ(Mathf.MoveTowards(Position.y, Floor, dt * 6));
             var gap = (Partner - Position).Flat();
             var aim = gap.normalized;
             // Give the two faces space without moving the player's collision point.
@@ -301,7 +303,10 @@ namespace Mare
                 }
                 else
                 {
-                    pos.y = box.yMin - .24f;
+                    // Came down past the top beside the stall: leave through the nearest face, not always the front.
+                    float left = pos.x - box.xMin, right = box.xMax - pos.x, front = pos.y - box.yMin;
+                    if (front <= Mathf.Min(left, right)) pos.y = box.yMin - .24f;
+                    else pos.x = left < right ? box.xMin - .24f : box.xMax + .24f;
                 }
             }
             // Pushing the feet clear of a neighbor on landing must not add momentum.

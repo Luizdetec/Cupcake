@@ -21,19 +21,27 @@ namespace Mare
 
         public bool Footfall { get; private set; }
 
+        // Starts the rig over at a new spot, as if it had just been built there.
         public void Place(Vector3 position, float yaw)
         {
             Root.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
+            for (int i = 0; i < bones.Length; i++)
+            {
+                bones[i].SetLocalPositionAndRotation(suit.Rig[i].Offset, Quaternion.identity);
+                bones[i].localScale = Vector3.one;
+            }
+            // Cats that share a costume should not blink and breathe in step.
+            clock = idleClock + Repeat(1.31f * position.x + 2.17f * position.z, 4);
             previousPosition = position;
             previousHeading = Root.forward;
             yawSpeed = lead = legAngle = pivot = stride = walking = bank = landing = gaitSpeed = neckYaw = 0;
             tailDrag = tailTurn = scarfDrag = scarfTurn = talking = applause = stagger = 0;
             worldAcceleration = lastVelocity = dodgeAxis = Vector3.zero;
-            bracing = 0;
+            bracing = guard = fading = 0;
             course = Vector3.forward;
             leftSupport = rightSupport = default;
             independentAim = airborne = backpedal = false;
-            lastAction = Act.Idle;
+            lastAction = null;
             actionTime = 1;
         }
 

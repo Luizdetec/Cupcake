@@ -369,6 +369,17 @@ namespace Mare
                     b.Rod(V(x, 1.37f, 6.81f - n * .04f), V(x, 1.37f, 6.774f - n * .04f), .362f - .083f * n, .362f - .083f * n, n % 2 == 0 ? 0xFADEAFu : 0xBC4C42u, 14);
                 b.Rod(V(x, 1.37f, 6.79f), V(x, 1.37f, 6.952f), .046f, .051f, 0x613D37);
             }
+            // The street is closed off where Cupcake can walk no further: posts and a rope from the sea wall to the houses.
+            const float closed = -36.05f;
+            for (int i = 0; i < 5; i++)
+            {
+                float z = -4.05f + i * 2.2f;
+                kit.Mooring(b, closed, z, .95f);
+                if (i < 4) kit.Rope(b, V(closed, .81f, z), V(closed, .81f, z + 2.2f), .30f, .026f);
+            }
+            kit.Barrel(b, closed - .55f, 0, -3.3f, .82f);
+            kit.Barrel(b, closed - .5f, 0, 3.9f, .9f);
+            kit.Barrel(b, closed - .5f, .75f, 3.9f, .7f);
             b.Make(root, paint, "Padaria e pátio de treino");
 
         }

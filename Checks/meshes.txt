@@ -1,18 +1,18 @@
-Cupcake mesh=1fcb8419abb3c310 bones=b9cb308e86167908 sword=a004da02b8b419ec pose=a11802676f53a1b3
-Bruma mesh=b4628e508c5e3ced bones=37ff507cb628d05f sword=69627c654717c456 pose=ae99956a450169cc
-Lila mesh=600da81922ec38d6 bones=40d9d9845b35fc25 sword=3b90d557cd287bb0 pose=bab1483650c17fa5
-Balu mesh=ffeafd0c26ab3a87 bones=bc8f3285a604c1a1 sword=cf9a664b9a3a46ca pose=05ea1526dfbaa527
-Bento mesh=16b62022f91497de bones=90fb3d86075e53bb sword=050e749599323239 pose=a74e3ea8f48d1bfc
-Tito mesh=58de83e8a6129a9d bones=fd6c41ad2167a871 sword=none pose=1f399e1157dbb7d8
-Pingo mesh=c3e247d0a5fa85b9 bones=839ad4a9ffc0fe08 sword=none pose=324d34d2203bb7a2
-Nuvem mesh=eea371b1ea758791 bones=4f75ede5cfea7a81 sword=none pose=a090e4844eac111e
-Farofa mesh=0c9ddcb934f4e3ae bones=80895d9ebdadb211 sword=none pose=0285b9ab5226bb13
-Sailor mesh=dca6e72e6cd01a59 bones=c544559a27b91407 sword=none pose=dee522c0b3b3556d
-Ginger mesh=1bf52d71e658aac7 bones=abdabb12741e8b9c sword=none pose=a24aee079611eeba
-Rosette mesh=bfd21daed5fa70d0 bones=9a9810e1cded021b sword=none pose=c2922c7769d96030
-Beanie mesh=9a104b12004030ac bones=5e0b437cf960c8ab sword=none pose=f60434f8669a2b98
-Patch mesh=f01af0c4cf3700da bones=15da3c54e4f893e5 sword=none pose=359ceed20f9ce527
-Snow mesh=1ad52786e9903eb1 bones=156792da20876b0a sword=none pose=2d94c5f8513a78d3
+Cupcake mesh=1fcb8419abb3c310 bones=b9cb308e86167908 sword=a004da02b8b419ec pose=793b8cd922353292
+Bruma mesh=b4628e508c5e3ced bones=37ff507cb628d05f sword=69627c654717c456 pose=d7e20d673a038c04
+Lila mesh=600da81922ec38d6 bones=40d9d9845b35fc25 sword=3b90d557cd287bb0 pose=f9f565f22bca432d
+Balu mesh=ffeafd0c26ab3a87 bones=bc8f3285a604c1a1 sword=cf9a664b9a3a46ca pose=cca37fbb4e10c765
+Bento mesh=16b62022f91497de bones=90fb3d86075e53bb sword=050e749599323239 pose=392e915ecc64966a
+Tito mesh=58de83e8a6129a9d bones=fd6c41ad2167a871 sword=none pose=7180b6671eaf6682
+Pingo mesh=c3e247d0a5fa85b9 bones=839ad4a9ffc0fe08 sword=none pose=0c60f5309968938b
+Nuvem mesh=eea371b1ea758791 bones=4f75ede5cfea7a81 sword=none pose=67c398df32997ea8
+Farofa mesh=0c9ddcb934f4e3ae bones=80895d9ebdadb211 sword=none pose=2b6a7b4637d77646
+Sailor mesh=dca6e72e6cd01a59 bones=c544559a27b91407 sword=none pose=9d4bebf4460043b7
+Ginger mesh=1bf52d71e658aac7 bones=abdabb12741e8b9c sword=none pose=cf8dd8cf6897eb5f
+Rosette mesh=bfd21daed5fa70d0 bones=9a9810e1cded021b sword=none pose=ee87072e83295006
+Beanie mesh=9a104b12004030ac bones=5e0b437cf960c8ab sword=none pose=5851ef4d2eaf5970
+Patch mesh=f01af0c4cf3700da bones=15da3c54e4f893e5 sword=none pose=291f2c8cea656f0f
+Snow mesh=1ad52786e9903eb1 bones=156792da20876b0a sword=none pose=007a81c260fd7329
 Port of Maré/Baía de Ronrom meshes=1 hash=a9c12b553e936c3b
 Port of Maré/Cais de pedra e calçada de arenito meshes=1 hash=da91c737065e776a
 Port of Maré/Píer da Sardinha meshes=1 hash=f37b4c3ae4380404
@@ -20,7 +20,7 @@ Port of Maré/Bandeira do cais meshes=1 hash=482f0d70334773ca
 Port of Maré/Terraced ridge and outer islands meshes=1 hash=0d63eaa415cc306b
 Port of Maré/Hill houses and cypresses meshes=1 hash=c10350abc2213582
 Port of Maré/Three tiled bell towers meshes=1 hash=64f071491ee6c2f7
-Port of Maré/Padaria e pátio de treino meshes=1 hash=d8f93cb18f49ca9c
+Port of Maré/Padaria e pátio de treino meshes=1 hash=a6c624f904f1e07b
 Port of Maré/Pátio de treino meshes=1 hash=e99e7aeef09109d9
 Port of Maré/Rosa dos ventos meshes=1 hash=068186edc755a3a2
 Port of Maré/Tribunas do Torneio das Nove Vidas meshes=1 hash=b681f72580b4f34f

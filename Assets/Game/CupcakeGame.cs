@@ -62,6 +62,7 @@ namespace Mare
             Combat.End();
             free = false;
             Mode = ScreenMode.Title;
+            resume = ScreenMode.Title;
             hud.Display(false, false, false, false);
             var menu = new Menu("", "", ChooseOnTitle, backdrop: Backdrop.Cover)
             {
@@ -87,6 +88,7 @@ namespace Mare
         {
             if (fresh) progress.Reset(); else progress.Load();
             free = false;
+            hud.ForgetCity();
             Walk(At(Stage).Spawn);
             if (fresh || !progress.HasSave) progress.Save();
         }
@@ -260,6 +262,7 @@ namespace Mare
             resume = Mode;
             Mode = ScreenMode.Pause;
             bool fighting = resume == ScreenMode.Match;
+            if (fighting) Combat.Release();
             string guide = !fighting
                 ? At(Stage).Mission + ". Para completar a carta náutica, suba nos caixotes baixos e salte pelos toldos. Procure também no cais."
                 : Combat.Rival.PauseTip;
@@ -345,8 +348,10 @@ namespace Mare
 
         public void Advance(Controls c, float dt)
         {
-            bool paused = Mode is ScreenMode.Pause or ScreenMode.Options or ScreenMode.Accessibility;
-            float distance = Mode is ScreenMode.Title or ScreenMode.Ship or ScreenMode.Credits ? 0 : Mathf.Max(0, 28 - City.Position.x);
+            // Options opened from the title cover no game, so the title's mix keeps playing under them.
+            bool title = Mode == ScreenMode.Title || (Mode is ScreenMode.Options or ScreenMode.Accessibility && resume == ScreenMode.Title);
+            bool paused = !title && Mode is ScreenMode.Pause or ScreenMode.Options or ScreenMode.Accessibility;
+            float distance = title || Mode is ScreenMode.Ship or ScreenMode.Credits ? 0 : Mathf.Max(0, 28 - City.Position.x);
             sound.Mix(Mode == ScreenMode.Match || (paused && resume == ScreenMode.Match && Combat.Fight != null), paused, distance, dt);
             if (Mode is ScreenMode.City or ScreenMode.Match && (c.back || hud.PausePressed(c)))
             {
@@ -354,7 +359,7 @@ namespace Mare
                 else Pause();
                 return;
             }
-            hud.ResolveClick(ref c);
+            hud.ResolveClick(ref c, Combat.Fight);
             if (c.mouseAim && cam.pixelRect.Contains(c.pointer) && (Mode == ScreenMode.City || (Mode == ScreenMode.Match && !Settings.AutoAim)))
                 c.aim = view.PointerDirection(Framing, c.pointer);
             clock += dt;

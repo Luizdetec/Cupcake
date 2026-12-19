@@ -18,12 +18,13 @@ namespace Mare
         readonly Image dashCharge;
         readonly Image[] mapPieces = new Image[Progress.Pieces];
         readonly CanvasGroup districtFade;
+        // What the layer last drew. Forget clears it, so the next frame redraws everything as on a first visit.
         Vector3 lastPortPosition;
-        int routeSide = -2, lastDistance = -1, lastMoney = -1, lastMaps = -1;
+        int routeSide, lastDistance, lastMoney, lastMaps;
         bool atDestination, nearCrate, portGamepad, walked;
-        float lastDashReady = -1, areaClock, lootPulse;
+        float lastDashReady, areaClock, lootPulse;
         string areaName;
-        Chapter lastStage = (Chapter)(-1);
+        Chapter lastStage;
 
         public PortHud(Kit kit, RectTransform field, Settings options)
         {
@@ -83,6 +84,17 @@ namespace Mare
             dashLabel = Label(dashMeter, Center, 139, 3, 84, 34, 19, Paper, "Esquiva", heavy);
             dashCharge = Bar(Art(dashMeter, null, Center, 139, -14, 72, 4, Shade).rectTransform, Mint);
             mouseKey = kit.MouseButton(dashMeter, 86, true);
+            Forget();
+        }
+
+        public void Forget()
+        {
+            routeSide = -2;
+            lastDistance = lastMoney = lastMaps = -1;
+            lastDashReady = -1;
+            walked = false;
+            areaName = null;
+            lastStage = (Chapter)(-1);
         }
 
         // True when the dash dock took the pointer, so nothing under it sees the click.

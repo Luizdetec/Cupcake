@@ -34,8 +34,10 @@ namespace Mare
             jump.performed += Jump;
         }
 
+        // Unity calls OnDisable without OnEnable when Awake throws.
         public void Disable()
         {
+            if (point == null) return;
             point.performed -= Point;
             left.performed -= Click;
             right.performed -= Dodge;

@@ -60,7 +60,8 @@ namespace Mare
                 age[i] -= dt;
                 var n = numbers[i];
                 var point = cam.WorldToViewportPoint(marks[i]);
-                n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(Mathf.Clamp(point.x, .16f, .84f), Mathf.Clamp(point.y, .32f, .64f));
+                // Keep the arc on screen, below the health plates and above the tip and the technique bar.
+                n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(Mathf.Clamp(point.x, .16f, .84f), Mathf.Clamp(point.y, .22f, .74f));
                 float t = .76f - age[i];
                 n.rectTransform.anchoredPosition = settings.ReduceMotion ? new Vector2(numberSide[i] * 114, 37) :
                     new Vector2(numberSide[i] * (106 + 73 * t), 12 + 176 * t - 142 * t * t);
