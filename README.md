@@ -35,6 +35,7 @@ Então ela precisa se inscrever com o Capitão Bento, treinar com a Mestra Bruma
 | Giro | `K` ou `R` | `Y` / `△` |
 | Pular | `Espaço` ou `F` | `RB` / `R1` |
 | Menu | `Esc` | `Start` |
+| Voltar nos menus | `Esc` | `B` / `◯` |
 
 ## Como rodar
 
@@ -52,35 +53,54 @@ O projeto usa URP e o Input System. Os pacotes são baixados automaticamente na 
 
 ```
 Assets/Game/        Código do jogo (namespace Mare)
+Assets/Game/Cats/   Montagem, visual e animação dos gatos
+Assets/Game/Town/   Peças da cidade e o traçado de Porto Ronrom
+Assets/Game/Hud/    Interface na tela, uma classe por parte
 Assets/Resources/   Texturas, shaders e áudios carregados em tempo de execução
 Assets/Scenes/      Cena principal (Porto.unity)
 Art/                Fontes da arte e geradores de áudio e imagem
 Checks/             Testes executados no Editor em modo Play
 ```
 
+O conteúdo fica em tabelas, e o resto do código lê delas:
+
+- `Rival.cs`: cada duelo, com vida, golpes, regras e dicas
+- `Story.cs`: os passos do capítulo, os diálogos e os vizinhos
+- `Cats/Look.cs`: o visual de cada gato
+- `Hint.cs`: o nome de cada comando no teclado e no controle
+
 Arquivos principais em `Assets/Game/`:
 
-- `CupcakeGame.cs`: laço principal, menus e troca de telas
-- `Story.cs`: capítulos, missões e diálogos
-- `Duel.cs` e `Swordplay.cs`: regras e golpes dos duelos
-- `CatRig.cs` e `CatLocomotion.cs`: montagem e animação dos gatos
-- `PortTown.cs` e `Promenade.cs`: a cidade e quem anda por ela
-- `Hud.cs`: interface na tela
+- `CupcakeGame.cs`: as telas e a troca entre elas
+- `Duel.cs` e `Swordplay.cs`: as regras dos duelos e como eles aparecem
+- `Promenade.cs` e `Town/PortTown.cs`: a cidade a pé e o que há nela
+- `Cats/CatRig.cs` e `Cats/CatLocomotion.cs`: a animação dos gatos
+- `Settings.cs` e `Progress.cs`: as opções e o save
+
+`AGENTS.md` diz onde mexer para adicionar um rival, um gato, um passo da história ou uma opção.
 
 ## Testes
 
-Os scripts em `Checks/` rodam dentro do Editor, com o jogo em Play, pela Unity CLI:
+Com o Editor aberto no projeto, um comando passa o lint, recompila, entra em Play e roda tudo:
 
 ```bash
-unity command script eval --file Checks/Combat.cs
+Checks/run.sh
 ```
 
 | Script | O que verifica |
 | --- | --- |
-| `Chapter.cs` | O capítulo inteiro, do cais ao embarque. Comece na tela de título com o save vazio. |
+| `lint.sh` | Regras de estrutura: nada de nomes soltos em texto nem comparações que as tabelas substituíram |
 | `Combat.cs` | As regras de combate dos duelos |
 | `Motion.cs` | A locomoção e as passadas dos gatos |
-| `Juice.cs` | O impacto visual e sonoro dos golpes. Comece na tela de título com a mira manual. |
+| `Juice.cs` | Avisos clicáveis, pausa, acessibilidade e mira nos duelos |
+| `Menus.cs` | Os itens de cada menu e as dicas que seguem o teclado ou o controle |
+| `Bugs.cs` | Um caso para cada bug já corrigido |
+| `Feel.cs` | Conforto dos menus, diálogo, áudio e vibração |
+| `Chapter.cs` | O capítulo inteiro, do cais ao embarque |
+| `Golden.cs` | O traço de 45 duelos, comparado com `golden.txt` |
+| `Meshes.cs` | As malhas e poses dos gatos e da cidade, comparadas com `meshes.txt` |
+
+Os checks começam na tela de título com o save do Editor vazio. `Checks/run.sh --bless` regrava `golden.txt` e `meshes.txt` quando a mudança é intencional.
 
 ## Créditos
 
