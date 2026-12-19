@@ -160,7 +160,7 @@ MonoBehaviour:
         m_Generators:
         - rid: 5029281862420267012
         - rid: 5029281862420267013
-        m_GeometryVersion: 0
+        m_GeometryVersion: 1
     - rid: 5029281862420267009
       type: {class: SurfaceCacheRenderPipelineResourceSet, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
       data:

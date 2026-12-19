@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using Image = UnityEngine.UI.Image;
 using static Mare.Ink;
 using static Mare.Kit;
@@ -13,7 +13,7 @@ namespace Mare
         {
             public RectTransform hit;
             public Image ribbon;
-            public Text label;
+            public TMP_Text label;
             public float focus, pulse;
         }
 
@@ -26,10 +26,10 @@ namespace Mare
         readonly RectTransform sheet, menu, plaque;
         readonly CanvasGroup menuFade;
         readonly Image menuBacking;
-        readonly Text heading, sub, help;
+        readonly TMP_Text heading, sub, help;
         // A longer menu scrolls through this many rows, so the plaque always fits the screen.
         readonly Row[] rows = new Row[6];
-        readonly Text above, below;
+        readonly TMP_Text above, below;
         Menu current;
         int size, shown, first;
         // A click aimed at the screen this menu replaced must not pick one of its rows.
@@ -57,18 +57,18 @@ namespace Mare
             Art(plaque, kit.Flourish, Top, 0, -36, 340, 46);
             heading = Label(plaque, Top, 0, -91, 724, 71, 46, Paper, "", kit.Book);
             sub = Label(plaque, Top, 0, -175, 714, 114, 23, Gold, "", kit.Body);
-            sub.horizontalOverflow = HorizontalWrapMode.Wrap;
+            sub.textWrappingMode = TextWrappingModes.Normal;
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = rows[i] = new Row();
                 row.hit = Node(menu, "Escolha", Center, 0, 0, 485, 65);
                 row.ribbon = Art(row.hit, idle, Center, 0, 0, 490, 72);
-                row.label = Label(row.ribbon.rectTransform, Center, 0, 1, 334, 54, 24, Paper, "", kit.Heavy);
+                row.label = Label(row.hit, Center, 0, 1, 334, 54, 24, Paper, "", kit.Heavy);
             }
-            above = Label(menu, Center, 0, 0, 60, 26, 18, Gold, "▲", kit.Body);
-            below = Label(menu, Center, 0, 0, 60, 26, 18, Gold, "▼", kit.Body);
+            above = Label(menu, Center, 0, 0, 60, 26, 18, Gold, "▲", TMP_Settings.defaultFontAsset);
+            below = Label(menu, Center, 0, 0, 60, 26, 18, Gold, "▼", TMP_Settings.defaultFontAsset);
             help = Label(menu, Center, 0, -302, 714, 68, 19, Paper, "", kit.Body);
-            help.horizontalOverflow = HorizontalWrapMode.Wrap;
+            help.textWrappingMode = TextWrappingModes.Normal;
             Shadow(help);
             Restyle();
             settings.Changed += Restyle;
@@ -104,13 +104,15 @@ namespace Mare
             float half = 218 + (shown - 1) * 34;
             plaque.sizeDelta = new Vector2(816, 2 * half);
             help.rectTransform.sizeDelta = new Vector2(cover ? 650 : 714, 68);
-            help.rectTransform.anchoredPosition = new Vector2(0, cover ? -333 : 60 - half);
+            const float coverTop = -26, coverStep = 72;
+            float lastRow = coverTop - (shown - 1) * coverStep;
+            help.rectTransform.anchoredPosition = new Vector2(0, cover ? Mathf.Min(-333, lastRow - 60) : 60 - half);
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = rows[i];
                 row.hit.gameObject.SetActive(i < shown);
                 if (i >= shown) continue;
-                float y = cover ? -26 - i * 72 : half - 264 - i * 68;
+                float y = cover ? coverTop - i * coverStep : half - 264 - i * 68;
                 row.hit.anchoredPosition = new Vector2(0, y);
                 if (i == 0) above.rectTransform.anchoredPosition = new Vector2(0, y + 46);
                 below.rectTransform.anchoredPosition = new Vector2(0, y - 46);

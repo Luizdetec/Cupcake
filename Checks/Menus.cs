@@ -1,7 +1,7 @@
 // Run from the title screen with an empty Editor save slot.
 using Mare;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using Mode = Mare.CupcakeGame.ScreenMode;
 
 const string slot = "cupcake.chapter1.v1";
@@ -27,7 +27,7 @@ bool Shows(string layer, string text)
 {
     Canvas.ForceUpdateCanvases();
     var root = GameObject.Find(layer);
-    return root && System.Array.Exists(root.GetComponentsInChildren<Text>(), x => x.text == text);
+    return root && System.Array.Exists(root.GetComponentsInChildren<TMP_Text>(), x => x.text == text);
 }
 // The text already on screen must change with the device, without reopening it.
 void FollowsDevice(string layer, string keyboard, string gamepad)
@@ -47,9 +47,26 @@ void Lists(string screen, params string[] expected)
     Check(menu, $"{screen}: nenhum menu aberto");
     var shown = new System.Collections.Generic.List<string>();
     foreach (Transform row in menu.transform)
-        if (row.name == "Escolha" && row.gameObject.activeSelf) shown.Add(row.GetComponentInChildren<Text>().text);
+    {
+        if (row.name != "Escolha" || !row.gameObject.activeSelf) continue;
+        var label = row.GetComponentInChildren<TMP_Text>();
+        label.ForceMeshUpdate();
+        Check(label.textInfo.lineCount == 1 && label.GetParsedText() == label.text &&
+            label.renderedWidth * label.rectTransform.localScale.x <= label.rectTransform.rect.width + 1,
+            $"{screen}: o texto não coube inteiro na faixa: {label.text}");
+        shown.Add(label.text);
+    }
     string want = string.Join(" | ", expected), got = string.Join(" | ", shown);
     Check(got == want, $"{screen}: esperado {want}, visto {got}");
+}
+void ScrollArrow(char expected)
+{
+    var arrows = GameObject.Find("Menu").GetComponentsInChildren<TMP_Text>();
+    var arrow = System.Array.Find(arrows, t => t.isActiveAndEnabled && t.text == expected.ToString());
+    Check(arrow, $"Faltou a seta {expected} no menu longo");
+    arrow.ForceMeshUpdate();
+    Check(arrow.textInfo.characterCount == 1 && arrow.textInfo.characterInfo[0].isVisible &&
+        arrow.textInfo.characterInfo[0].textElement.unicode == expected, $"A fonte não desenhou a seta {expected}");
 }
 void Talk()
 {
@@ -138,8 +155,10 @@ try
     hud.Open(tall);
     Frame();
     Lists("Menu longo, começo", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6");
+    ScrollArrow('▼');
     for (int i = 0; i < 8; i++) Frame(new Controls { next = true });
     Lists("Menu longo, fim", "Item 4", "Item 5", "Item 6", "Item 7", "Item 8", "Item 9");
+    ScrollArrow('▲');
     Use();
     Check(picked == 8, $"Confirmar no último item de um menu longo escolheu o item {picked + 1}");
     Frame(new Controls { next = true });

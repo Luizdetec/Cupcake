@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Image = UnityEngine.UI.Image;
@@ -8,16 +9,15 @@ namespace Mare
     // The fonts, the atlas cuts and the builders every HUD part draws with.
     sealed class Kit
     {
-        public readonly Font Book, Body, Heavy;
+        public readonly TMP_FontAsset Book, Body, Heavy;
         public readonly Sprite Frame, Chip, Keycap, Banner, Sparkle, Disk, Bezel, Glow, Sel, Idle, Flourish, Divider;
         readonly Texture2D atlas, faces, neighbors;
 
         public Kit()
         {
-            var fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Book = Font.CreateDynamicFontFromOSFont(new[] { "Georgia Bold Italic", "Georgia-BoldItalic", "Georgia", "Times New Roman" }, 54) ?? fallback;
-            Body = Font.CreateDynamicFontFromOSFont(new[] { "Avenir Next Medium", "AvenirNext-Medium", "Trebuchet MS", "Arial" }, 30) ?? fallback;
-            Heavy = Font.CreateDynamicFontFromOSFont(new[] { "Avenir Next Bold", "AvenirNext-Bold", "Trebuchet MS Bold", "Arial Bold" }, 36) ?? fallback;
+            Book = Typeface("Georgia", "Bold Italic");
+            Body = Typeface("Avenir Next", "Medium");
+            Heavy = Typeface("Avenir Next", "Bold");
             faces = Resources.Load<Texture2D>("Faces");
             neighbors = Resources.Load<Texture2D>("Neighbors");
             atlas = Resources.Load<Texture2D>("Nautica");
@@ -34,6 +34,9 @@ namespace Mare
             Flourish = Cut(1024, 304, 1024, 144);
             Divider = Cut(1024, 448, 1024, 64);
         }
+
+        static TMP_FontAsset Typeface(string family, string style) =>
+            TMP_FontAsset.CreateFontAsset(family, style, 90) ?? TMP_Settings.defaultFontAsset;
 
         public Sprite Cut(int x, int y, int w, int h, int border = 0) =>
             Sprite.Create(atlas, new Rect(x, atlas.height - y - h, w, h), Center, 200, 0,
@@ -128,14 +131,14 @@ namespace Mare
         public static void Fill(Image bar, float value) =>
             bar.rectTransform.localScale = new Vector3(Mathf.Clamp01(value), 1, 1);
 
-        public static Text Label(Transform parent, Vector2 anchor, float x, float y, float width, float height, int px,
-            Color color, string copy, Font font, TextAnchor align = TextAnchor.MiddleCenter)
+        public static TMP_Text Label(Transform parent, Vector2 anchor, float x, float y, float width, float height, int px,
+            Color color, string copy, TMP_FontAsset font, TextAlignmentOptions align = TextAlignmentOptions.Center)
         {
-            var text = Node(parent, "Texto", anchor, x, y, width, height).gameObject.AddComponent<Text>();
+            var text = Node(parent, "Texto", anchor, x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
             text.font = font;
             text.fontSize = px;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Overflow;
             text.alignment = align;
             text.raycastTarget = false;
             text.color = color;
@@ -143,12 +146,12 @@ namespace Mare
             return text;
         }
 
-        public static void Fit(Text text, string copy)
+        public static void Fit(TMP_Text text, string copy)
         {
             if (text.text != copy) FitWidth(text, copy);
         }
 
-        public static float FitWidth(Text text, string copy)
+        public static float FitWidth(TMP_Text text, string copy)
         {
             text.text = copy;
             float width = Mathf.Max(1, text.preferredWidth);
@@ -157,11 +160,14 @@ namespace Mare
             return fitted;
         }
 
-        public static void Shadow(Graphic graphic)
+        public static void Shadow(TMP_Text text)
         {
-            var shadow = graphic.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = Alpha(Navy, .95f);
-            shadow.effectDistance = new Vector2(1, -3);
+            var material = text.fontMaterial;
+            material.EnableKeyword("UNDERLAY_ON");
+            material.SetColor(ShaderUtilities.ID_UnderlayColor, Alpha(Navy, .95f));
+            material.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, .45f);
+            material.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -1);
+            text.UpdateMeshPadding();
         }
 
         public RawImage Portrait(RectTransform parent, float x, float y, float size, Color rimColor)

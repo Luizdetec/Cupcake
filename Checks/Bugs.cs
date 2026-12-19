@@ -1,8 +1,8 @@
 // Reproduces the bugs the audits found, one section per bug, and fails with every section that still shows its bug.
 // Run from the title screen with an empty Editor save slot: "unity command script eval --file Checks/Bugs.cs".
 using Mare;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,7 +37,7 @@ bool Shows(string layer, string text)
 {
     Canvas.ForceUpdateCanvases();
     var root = GameObject.Find(layer);
-    return root && root.GetComponentsInChildren<Text>().Any(x => x.text == text);
+    return root && root.GetComponentsInChildren<TMP_Text>().Any(x => x.text == text);
 }
 void Start()
 {
@@ -189,7 +189,7 @@ void TwoNotices()
     foreach (var cue in new[] { Cue.Chain, Cue.Break })
         emit.Invoke(fight, new object[] { cue, fight.Hero.Position, fight.Rival.Position, 0 });
     Frame();
-    var seen = Object.FindObjectsByType<Text>(FindObjectsInactive.Exclude)
+    var seen = Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude)
         .Where(t => t.transform.parent.name == "Aviso" && t.GetComponentInParent<CanvasGroup>().alpha > .5f)
         .Select(t => t.text).ToList();
     Check(seen.Contains("Elo de maré!") && seen.Contains("Guarda quebrada"),
@@ -208,9 +208,10 @@ void NumbersOnTheirBlow()
     {
         if (cue is Cue.Hit or Cue.Harm) blows.Add((damage.ToString(), cue == Cue.Harm, game.Combat.Center + to.XZ(1.59f)));
     };
-    var numbers = GameObject.Find("Duelo").GetComponentsInChildren<Outline>(true).Select(o => o.GetComponent<Text>()).ToArray();
-    var marks = new Dictionary<Text, Vector3>();
-    var first = new Dictionary<Text, Vector2>();
+    var numbers = GameObject.Find("Duelo").GetComponentsInChildren<TMP_Text>(true)
+        .Where(n => n.fontSharedMaterial.IsKeywordEnabled("OUTLINE_ON")).ToArray();
+    var marks = new Dictionary<TMP_Text, Vector3>();
+    var first = new Dictionary<TMP_Text, Vector2>();
     float scale = numbers[0].canvas.scaleFactor, worst = 0;
     string where = "";
     // Walking in depth turns the camera and lifts the far fighter's head towards the top of the screen.
@@ -369,6 +370,28 @@ void ClickAfterRetry()
         $"O primeiro clique no botão de esquiva depois de Tentar de novo virou {game.Combat.Fight.Hero.Action}");
 }
 
+// 15. A save adds a fifth ribbon on desktop. The keyboard help must clear the last ribbon.
+void TitleHelp()
+{
+    Start();
+    game.CanQuit = true;
+    try
+    {
+        Back();
+        Pick(2);
+        for (int i = 0; i < 20; i++) Frame();
+        var labels = GameObject.Find("Menu").GetComponentsInChildren<TMP_Text>();
+        var quit = labels.Single(t => t.text == "Sair");
+        var help = labels.Single(t => t.text.Contains("Escolher"));
+        help.ForceMeshUpdate();
+        var ribbon = quit.transform.parent.GetComponentInChildren<UnityEngine.UI.Image>().rectTransform;
+        float bottom = ribbon.TransformPoint(ribbon.rect.min).y;
+        float top = help.transform.TransformPoint(help.textBounds.max).y;
+        Check(top < bottom, "A ajuda da capa invade a faixa de Sair quando há progresso salvo");
+    }
+    finally { game.CanQuit = false; }
+}
+
 var failures = new List<string>();
 void Bug(int number, Action test)
 {
@@ -404,6 +427,7 @@ try
     Bug(12, EntryBlendInTime);
     Bug(13, DisableBeforeEnable);
     Bug(14, ClickAfterRetry);
+    Bug(15, TitleHelp);
     Check(failures.Count == 0, string.Join(" | ", failures));
     return "Clique no resultado, banca, som das opções, conversa no pulo, pausa, novo jogo, avisos, números, fim da rua, plateia, Place, mistura no tempo, entrada desligada e clique ao reiniciar.";
 }

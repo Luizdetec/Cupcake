@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using static Mare.Ink;
 using static Mare.Kit;
 
@@ -9,7 +9,8 @@ namespace Mare
     sealed class DamageNumbers
     {
         readonly Settings settings;
-        readonly Text[] numbers = new Text[10];
+        readonly Material outline;
+        readonly TMP_Text[] numbers = new TMP_Text[10];
         readonly float[] age = new float[10];
         readonly Vector3[] marks = new Vector3[10];
         readonly float[] numberSide = new float[10];
@@ -18,11 +19,13 @@ namespace Mare
         public DamageNumbers(Kit kit, RectTransform fight, Settings options)
         {
             settings = options;
+            outline = new Material(kit.Book.material);
+            outline.EnableKeyword("OUTLINE_ON");
+            outline.SetColor(ShaderUtilities.ID_OutlineColor, Navy);
             for (int i = 0; i < numbers.Length; i++)
             {
                 numbers[i] = Label(fight, Center, 0, 0, 200, 90, 45, Gold, "", kit.Book);
-                var outline = numbers[i].gameObject.AddComponent<Outline>();
-                outline.effectColor = Navy;
+                numbers[i].fontSharedMaterial = outline;
             }
             Restyle();
             settings.Changed += Restyle;
@@ -30,8 +33,8 @@ namespace Mare
 
         void Restyle()
         {
-            foreach (var n in numbers)
-                n.GetComponent<Outline>().effectDistance = settings.HighContrast ? new Vector2(3, -3) : new Vector2(2, -2);
+            outline.SetFloat(ShaderUtilities.ID_OutlineWidth, settings.HighContrast ? .36f : .24f);
+            foreach (var n in numbers) n.UpdateMeshPadding();
         }
 
         public void Clear()

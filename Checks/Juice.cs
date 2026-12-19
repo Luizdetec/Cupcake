@@ -24,7 +24,7 @@ Vector2 ClickCue(string message, bool pressKey = false)
 {
     Canvas.ForceUpdateCanvases();
     var cue = GameObject.Find("Comando");
-    Check(cue && System.Array.Exists(cue.GetComponentsInChildren<UnityEngine.UI.Text>(), x => x.text == message),
+    Check(cue && System.Array.Exists(cue.GetComponentsInChildren<TMPro.TextMeshProUGUI>(), x => x.text == message),
         $"Aviso ausente: {message}");
     var pointer = RectTransformUtility.WorldToScreenPoint(null, cue.transform.position);
     Frame(new Controls { mouseAim = true, pointer = pointer, click = true, thrust = pressKey });

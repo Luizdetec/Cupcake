@@ -1,8 +1,8 @@
 // Quality of life and game feel, as a player sees, hears and feels them. One section per promise; fails with every section that breaks its promise.
 // Run from the title screen with an empty Editor save slot: "unity command script eval --file Checks/Feel.cs".
 using Mare;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,8 +11,6 @@ using Mode = Mare.CupcakeGame.ScreenMode;
 using Object = UnityEngine.Object;
 
 const string slot = "cupcake.chapter1.v1";
-// Letters still to be typed are drawn in this see-through colour.
-const string unseen = "<color=#00000000>";
 const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
 var game = Object.FindAnyObjectByType<CupcakeGame>();
 void Check(bool ok, string reason)
@@ -37,16 +35,16 @@ void Pick(int index)
     for (int i = 0; i < index; i++) Frame(new Controls { next = true });
     Use();
 }
-Text[] Labels(string layer)
+TMP_Text[] Labels(string layer)
 {
     Canvas.ForceUpdateCanvases();
     var root = GameObject.Find(layer);
-    return root ? root.GetComponentsInChildren<Text>() : new Text[0];
+    return root ? root.GetComponentsInChildren<TMP_Text>() : new TMP_Text[0];
 }
 // The rows of the open menu, top to bottom. The lit row is drawn in navy on the gold ribbon.
-Text[] Rows() => GameObject.Find("Menu").transform.Cast<Transform>()
+TMP_Text[] Rows() => GameObject.Find("Menu").transform.Cast<Transform>()
     .Where(row => row.name == "Escolha" && row.gameObject.activeSelf)
-    .Select(row => row.GetComponentInChildren<Text>()).ToArray();
+    .Select(row => row.GetComponentInChildren<TMP_Text>()).ToArray();
 int Lit() => Array.FindIndex(Rows(), row => row.color == Ink.Navy);
 // What one frame of input sets off, as the player hears it.
 (string clip, float pitch, float volume)[] Heard(Controls input = default)
@@ -273,12 +271,16 @@ void LowHealth()
 // 10. A line types itself on. The first confirm completes it and the next one moves on. With reduced motion it appears at once.
 void Typing()
 {
-    string Plain(string text) => text.Replace(unseen, "").Replace("</color>", "");
-    string Shown(Text t) => t.text.Split(new[] { unseen }, StringSplitOptions.None)[0];
+    string Shown(TMP_Text t)
+    {
+        t.ForceMeshUpdate();
+        return new string(t.textInfo.characterInfo.Take(t.textInfo.characterCount)
+            .Take(t.maxVisibleCharacters).Select(c => c.character).ToArray());
+    }
     var lines = Story.At(Chapter.Boat).Talk.Select(line => line.Text.Text).ToArray();
     Start();
     Talk();
-    var words = Labels("Conversas").FirstOrDefault(t => Plain(t.text) == lines[0]);
+    var words = Labels("Conversas").FirstOrDefault(t => t.text == lines[0]);
     Check(words, "A primeira fala de Tito não está na caixa de diálogo");
     for (int i = 0; i < 4; i++) Frame();
     string partial = Shown(words);
@@ -290,7 +292,7 @@ void Typing()
     Use();
     Check(Shown(words) == lines[0], "O primeiro Enter não completou a fala");
     Use();
-    Check(Plain(words.text) == lines[1], "O segundo Enter não passou para a fala seguinte");
+    Check(words.text == lines[1], "O segundo Enter não passou para a fala seguinte");
     settings.ReduceMotion = true;
     Frame();
     Use();

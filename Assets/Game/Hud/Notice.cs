@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using static Mare.Ink;
 using static Mare.Kit;
 
@@ -12,7 +12,7 @@ namespace Mare
         {
             public RectTransform root;
             public CanvasGroup fade;
-            public Text award;
+            public TMP_Text award;
             public Hint shown;
             public float remaining, age;
         }

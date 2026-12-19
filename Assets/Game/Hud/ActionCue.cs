@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using Image = UnityEngine.UI.Image;
 using static Mare.Ink;
 using static Mare.Kit;
@@ -13,7 +13,7 @@ namespace Mare
 
         readonly RectTransform cue, counterMouse;
         readonly Image fill, cap, replyTime;
-        readonly Text key, label;
+        readonly TMP_Text key, label;
         readonly string[] pc = BattleHud.Caps(false), pad = BattleHud.Caps(true);
         public Prompt Asking { get; private set; }
 

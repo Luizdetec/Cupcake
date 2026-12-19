@@ -19,6 +19,7 @@ namespace Mare
         public Pulse Rumble;
     }
 
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public sealed class Swordplay
     {
         const float Tick = 1f / 60;

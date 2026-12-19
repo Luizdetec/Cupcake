@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using Image = UnityEngine.UI.Image;
 using static Mare.Ink;
 using static Mare.Kit;
@@ -7,6 +7,7 @@ using static Mare.Kit;
 namespace Mare
 {
     // The city layer: quest card, purse, district banner, destination marker, interact prompt, tutorial bar and dash dock.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     sealed class PortHud
     {
         static readonly Hint Crate = "<color=#FFC369>{Jump}</color>   Salte no caixote baixo e nos toldos até o mapa.";
@@ -17,8 +18,8 @@ namespace Mare
         readonly Settings settings;
         readonly Soundtrack sound;
         readonly RectTransform quest, compass, destination, prompt, districtName, exploreBar, route, arrow, dashMeter, mouseKey;
-        readonly Text chapterTitle, distanceLabel, objective, money, maps, location, routeLabel, use, action, exploreKeys;
-        readonly Text pauseKey, jumpKey, dashKey, dashLabel;
+        readonly TMP_Text chapterTitle, distanceLabel, objective, money, maps, location, routeLabel, use, action, exploreKeys;
+        readonly TMP_Text pauseKey, jumpKey, dashKey, dashLabel;
         readonly Image dashCharge;
         readonly Image[] mapPieces = new Image[Progress.Pieces];
         readonly CanvasGroup districtFade;
@@ -42,9 +43,9 @@ namespace Mare
             compass = Node(compassCase, "Agulha", Center, 0, 0, 80, 80);
             Art(compass, null, Center, 0, 32, 14, 14, Navy).rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
             Art(compass, null, Center, 0, 32, 10, 10, Mint).rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-            chapterTitle = Label(quest, Left, 231, 15, 262, 26, 17, Gold, "", heavy, TextAnchor.MiddleLeft);
-            distanceLabel = Label(quest, Left, 410, 15, 62, 26, 18, Mint, "", heavy, TextAnchor.MiddleRight);
-            objective = Label(quest, Left, 271, -12, 342, 40, 24, Paper, "", heavy, TextAnchor.MiddleLeft);
+            chapterTitle = Label(quest, Left, 231, 15, 262, 26, 17, Gold, "", heavy, TextAlignmentOptions.Left);
+            distanceLabel = Label(quest, Left, 410, 15, 62, 26, 18, Mint, "", heavy, TextAlignmentOptions.Right);
+            objective = Label(quest, Left, 271, -12, 342, 40, 24, Paper, "", heavy, TextAlignmentOptions.Left);
 
             var purse = kit.Panel(field, NE, -224, -65, 252, 65);
             Art(purse, kit.Icon(1), Center, -89, 0, 41, 41);
@@ -75,7 +76,6 @@ namespace Mare
             action = Label(prompt, Center, 23, 1, 266, 46, 22, Navy, "", heavy);
             exploreBar = kit.Panel(field, Bottom, 0, 57, 588, 60);
             exploreKeys = Label(exploreBar, Center, 0, 0, 524, 44, 21, Paper, "", heavy);
-            exploreKeys.supportRichText = true;
 
             var pauseCap = Art(field, kit.Keycap, NE, -54, -100, 54, 27, Navy);
             pauseKey = Label(pauseCap.rectTransform, Center, 0, 1, 54, 27, 16, Paper, Hint.Key(Verb.Pause, false), heavy);

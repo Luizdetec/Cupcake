@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Image = UnityEngine.UI.Image;
@@ -7,11 +8,12 @@ using static Mare.Kit;
 namespace Mare
 {
     // The duel layer: health plates, warning bar, combo, stance, technique bar, tip and the victory banner.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     sealed class BattleHud
     {
         sealed class Plate
         {
-            public Text name, health;
+            public TMP_Text name, health;
             public RawImage portrait;
             public Image bar, lag;
             public int hp = -1;
@@ -23,7 +25,7 @@ namespace Mare
         {
             public RectTransform root;
             public Image symbol, halo, key, charge;
-            public Text input, name;
+            public TMP_Text input, name;
             public bool available;
             public float pulse;
         }
@@ -39,7 +41,7 @@ namespace Mare
         readonly Kit kit;
         readonly Settings settings;
         readonly RectTransform matchRibbon, danger, perfectZone, timing, combo, stance, techniqueBar, tip, victory;
-        readonly Text status, threat, count, attitude, advice;
+        readonly TMP_Text status, threat, count, attitude, advice;
         readonly Image alert, warning;
         readonly Plate[] plates = new Plate[2];
         readonly Ability[] skills = new Ability[4];
@@ -71,9 +73,9 @@ namespace Mare
                 Art(root, scroll, Center, side * 24, -8, 422, 99).rectTransform.localScale = new Vector3(side, 1, 1);
                 p.portrait = kit.Portrait(root, side * -174, 0, 94, color);
                 p.name = Label(root, Center, side * -36, 12, 168, 36, 23, Paper, "", heavy,
-                    i == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
+                    i == 0 ? TextAlignmentOptions.Left : TextAlignmentOptions.Right);
                 p.health = Label(root, Center, side * 100, 12, 96, 36, 20, color, "", heavy,
-                    i == 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+                    i == 0 ? TextAlignmentOptions.Right : TextAlignmentOptions.Left);
                 var track = Art(root, null, Center, side * 14, -13, 268, 14, Shade).rectTransform;
                 p.lag = Bar(track, Gold, i == 1);
                 p.bar = Bar(track, color, i == 1);
@@ -110,7 +112,7 @@ namespace Mare
                 a.halo = Art(a.root, kit.Glow, Center, -76, 6, 119, 119);
                 Art(a.root, kit.Bezel, Center, -76, 6, 68, 68);
                 a.symbol = Art(a.root, kit.Icon(3 + i), Center, -76, 10, 46, 46);
-                a.name = Label(a.root, Center, 39, 10, 140, 36, 20, Paper, "", heavy, TextAnchor.MiddleLeft);
+                a.name = Label(a.root, Center, 39, 10, 140, 36, 20, Paper, "", heavy, TextAlignmentOptions.Left);
                 float keyWidth = i < 2 ? 72 : 43;
                 a.key = Art(a.root, kit.Keycap, Center, -76, -21, keyWidth, 28, Mint);
                 a.key.pixelsPerUnitMultiplier = 3;
@@ -122,7 +124,6 @@ namespace Mare
             }
             tip = Art(fight, kit.Banner, Bottom, 0, 136, 780, 54, Navy).rectTransform;
             advice = Label(tip, Center, 0, 1, 1100, 42, 21, Paper, "", heavy);
-            advice.supportRichText = true;
             tip.gameObject.SetActive(false);
             victory = Art(fight, kit.Sel, Bottom, 0, 95, 484, 84).rectTransform;
             Art(victory, kit.Flourish, Top, 0, 13, 334, 47);

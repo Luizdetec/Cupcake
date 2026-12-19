@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using static Mare.Ink;
@@ -9,7 +10,7 @@ namespace Mare
     sealed class Ending
     {
         readonly RawImage horizon;
-        readonly Text closing;
+        readonly TMP_Text closing;
 
         public Ending(Kit kit, RectTransform ending)
         {

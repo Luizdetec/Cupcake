@@ -50,6 +50,7 @@ namespace Mare
         public bool WalkHint;
     }
 
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class Story
     {
         const string Tournament = "O TORNEIO DAS NOVE VIDAS";

@@ -5,6 +5,7 @@ namespace Mare
     public enum Verb { Move, Choose, Confirm, Back, Pause, Talk, Jump, Dodge, Thrust, Spin }
 
     // Text that names a control. It reads in the words of the device the player touched last, every time it is shown.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public sealed class Hint
     {
         // The on-screen name of every control, for the keys and buttons Controls.cs reads. A keycap shows the short form.

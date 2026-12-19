@@ -4,6 +4,7 @@ using static Mare.Story;
 
 namespace Mare
 {
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public sealed class CupcakeGame : MonoBehaviour
     {
         public enum ScreenMode { Title, NewGame, Sparring, City, Talk, Match, Result, Pause, Options, Ship, Credits, Accessibility }
