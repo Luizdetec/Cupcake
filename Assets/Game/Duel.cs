@@ -37,7 +37,6 @@ namespace Mare
         public const float ArenaRadius = 4.2f;
         private const float Tick = 1f / 60f;
         private const float BodyGap = 0.94f;
-        private const float ContactPhase = 0.42f;
         private const int BufferTicks = 9;
         private const int DodgeDuration = 19;
         private const int DodgeCooldown = 34;
@@ -46,49 +45,6 @@ namespace Mare
         private const int Art1Cooldown = 78;
         private const int FullCharge = 6;
         private const int CounterDuration = 102;
-
-        private readonly struct Strike
-        {
-            public readonly Act Action;
-            public readonly string Name;
-            public readonly int Windup;
-            public readonly int Recovery;
-            public readonly int Damage;
-            public readonly float Reach;
-            public readonly float HalfAngle;
-            public readonly float Alignment;
-
-            public Strike(Act action, string name, int windup, int recovery, int damage,
-                float reach, float halfAngle)
-            {
-                Action = action;
-                Name = name;
-                Windup = windup;
-                Recovery = recovery;
-                Damage = damage;
-                Reach = reach;
-                HalfAngle = halfAngle;
-                Alignment = (float)Math.Cos(halfAngle * Math.PI / 180);
-            }
-
-            public float Progress(int age)
-            {
-                return age <= Windup
-                    ? ContactPhase * age / Windup
-                    : ContactPhase + (1f - ContactPhase) * (age - Windup) / Recovery;
-            }
-
-            public bool Contains(Vector2 origin, Vector2 aim, Vector2 point)
-            {
-                Vector2 offset = point - origin;
-                float distanceSquared = offset.sqrMagnitude;
-                if (distanceSquared > Reach * Reach)
-                    return false;
-
-                return HalfAngle >= 180f ||
-                    Vector2.Dot(aim, offset) >= Alignment * (float)Math.Sqrt(distanceSquared);
-            }
-        }
 
         private enum HeroAction { Idle, Auto, Dodge, Lunge, Finish, Counter, Hurt }
 
@@ -103,33 +59,7 @@ namespace Mare
         private static readonly Strike Finish = new Strike(Act.Spin, "Giro de Maré", 14, 19, 36, 2.35f, 180f);
         private static readonly Strike Counter = new Strike(Act.Counter, "Contra-ataque", 7, 14, 27, 1.90f, 68f);
 
-        private static readonly Strike[][] EnemyPatterns =
-        {
-            new[] { new Strike(Act.Attack, "Golpe de treino", 50, 50, 20, 1.78f, 75f) },
-            new[] { new Strike(Act.Attack, "Corte aberto", 45, 34, 9, 1.53f, 69f) },
-            new[]
-            {
-                new Strike(Act.Attack, "Corte aberto", 42, 29, 26, 1.65f, 63f),
-                new Strike(Act.Thrust, "Estocada longa", 35, 34, 28, 2.30f, 29f)
-            },
-            new[]
-            {
-                new Strike(Act.Reverse, "Varredura", 34, 24, 30, 1.95f, 105f),
-                new Strike(Act.Spin, "Giro de guarda", 46, 34, 34, 2.18f, 180f),
-                new Strike(Act.Reverse, "Varredura", 34, 24, 30, 1.95f, 105f)
-            },
-            new[]
-            {
-                new Strike(Act.Thrust, "Estocada do Farol", 32, 24, 33, 2.65f, 27f),
-                new Strike(Act.Spin, "Onda circular", 43, 31, 38, 2.48f, 180f),
-                new Strike(Act.Reverse, "Corte de retorno", 29, 24, 34, 2.04f, 115f)
-            }
-        };
-
-        private readonly int round;
-        private readonly Strike[] pattern;
-        private readonly float pursuitSpeed;
-        private readonly int rivalRest;
+        private readonly Rival foe;
         private int patternIndex;
         private int rivalWait = 12;
         private int rivalAge;
@@ -157,7 +87,7 @@ namespace Mare
         private Vector2 shove;
         private float dodgeSide;
 
-        private Strike RivalStrike => pattern[patternIndex];
+        private Strike RivalStrike => foe.Pattern[patternIndex];
 
         public Fighter Hero { get; }
         public Fighter Rival { get; }
@@ -165,9 +95,9 @@ namespace Mare
         public bool Lost { get; private set; }
         public int Combo { get; private set; }
         public float DodgeReady => 1f - (float)dodgeCooldown / DodgeCooldown;
-        public float Art1Ready => round < 0 ? 0f : counterTicks > 0 ? 1f : 1f - (float)art1Cooldown / Art1Cooldown;
+        public float Art1Ready => !foe.Armed ? 0f : counterTicks > 0 ? 1f : 1f - (float)art1Cooldown / Art1Cooldown;
         public float Art2Ready => (float)charge / FullCharge;
-        public float AutoReady => round < 0 ? 0f : heroAction switch
+        public float AutoReady => !foe.Armed ? 0f : heroAction switch
         {
             HeroAction.Idle => 1f,
             HeroAction.Auto => Hero.Phase,
@@ -179,10 +109,10 @@ namespace Mare
         public float ChainFraction => (float)chainTicks / ChainTicks;
         public bool Aiming => manualAim != Vector2.zero;
         private Vector2 AttackDirection => Aiming ? manualAim : Direction(Rival.Position - Hero.Position, Hero.Facing);
-        public bool InRange => round >= 0 && AutoStrikes[autoIndex].Contains(Hero.Position, AttackDirection, Rival.Position);
+        public bool InRange => foe.Armed && AutoStrikes[autoIndex].Contains(Hero.Position, AttackDirection, Rival.Position);
         public bool Threatened => Warning && RivalStrike.Contains(Origin, Aim, Hero.Position);
         public bool Exposed => rivalAttacking && Vector2.Dot(Rival.Facing, Direction(Hero.Position - Rival.Position, -Rival.Facing)) < .30f;
-        public bool Guarded => round == 3 && !Exposed && Rival.Action != Act.Hurt && (!rivalAttacking || (Warning && WarningProgress < .62f));
+        public bool Guarded => foe.Guards && !Exposed && Rival.Action != Act.Hurt && (!rivalAttacking || (Warning && WarningProgress < .62f));
         public bool PerfectWindow => Warning && RivalStrike.Windup - rivalAge <= PerfectTicks;
         public float PerfectStart => 1f - (float)PerfectTicks / RivalStrike.Windup;
         public bool CanDodge => dodgeCooldown <= 1 && heroAction != HeroAction.Hurt && !Won && !Lost;
@@ -203,20 +133,12 @@ namespace Mare
 
         public bool NeedsTechnique { get; private set; }
 
-        public Duel(int round, bool lesson = false)
+        public Duel(Rival rival, bool lesson = false)
         {
-            if (round < -1 || round > 3)
-                throw new ArgumentOutOfRangeException(nameof(round));
-
-            this.round = round;
-            NeedsTechnique = round == 0 && lesson;
-            pattern = EnemyPatterns[round + 1];
-            pursuitSpeed = round switch { 1 => 3.4f, 2 => 2.12f, 3 => 3.06f, _ => 2.22f };
-            rivalRest = round switch { -1 => 33, 0 => 26, 1 => 19, 2 => 14, _ => 10 };
-
-            int rivalHealth = round switch { -1 => 1, 0 => 85, 1 => 152, 2 => 208, _ => 265 };
+            foe = rival;
+            NeedsTechnique = rival.TeachesBlade && lesson;
             Hero = new Fighter(new Vector2(-1.6f, 0f), Vector2.right, 100);
-            Rival = new Fighter(new Vector2(1.6f, 0f), Vector2.left, rivalHealth);
+            Rival = new Fighter(new Vector2(1.6f, 0f), Vector2.left, rival.Health);
             Origin = Rival.Position;
             Aim = Rival.Facing;
         }
@@ -244,7 +166,7 @@ namespace Mare
 
             AcceptInput();
             // A press during a perfect dodge must survive until the step after contact.
-            if (art1 && round >= 0 && DodgedInTime)
+            if (art1 && foe.Armed && DodgedInTime)
                 art1Buffer = Math.Max(art1Buffer, RivalStrike.Windup - rivalAge + 1);
 
             // Consume the windows shown on the HUD before aging them.
@@ -279,7 +201,7 @@ namespace Mare
             bool canStartArt = heroAction == HeroAction.Idle || heroAction == HeroAction.Auto || recoveringFromArt;
             bool canCounterFromDodge = heroAction == HeroAction.Dodge && heroAge >= 5 &&
                 counterTicks > 0 && !DodgedInTime;
-            if (round >= 0 && (canStartArt || canCounterFromDodge))
+            if (foe.Armed && (canStartArt || canCounterFromDodge))
             {
                 if (art1Buffer > 0 && (counterTicks > 0 || art1Cooldown == 0))
                 {
@@ -397,7 +319,7 @@ namespace Mare
             {
                 case HeroAction.Idle:
                     if (Aiming) return;
-                    Hero.Facing = round >= 0 && (Rival.Position - Hero.Position).sqrMagnitude < 8
+                    Hero.Facing = foe.Armed && (Rival.Position - Hero.Position).sqrMagnitude < 8
                         ? Direction(Rival.Position - Hero.Position, Hero.Facing) : Direction(move, Hero.Facing);
                     return;
                 case HeroAction.Dodge:
@@ -434,7 +356,7 @@ namespace Mare
             }
 
             bool auto = heroAction == HeroAction.Auto;
-            bool flank = round > 0 && Exposed;
+            bool flank = foe.Flanks && Exposed;
             int damage = auto && Guarded ? 2 : heroStrike.Damage;
             if (flank) damage += auto ? 3 : 9;
             int bonus = chained && !auto ? (heroAction == HeroAction.Finish ? 12 : 7) : 0;
@@ -473,7 +395,7 @@ namespace Mare
             }
 
             bool canBreak = heroAction == HeroAction.Counter ||
-                (heroAction == HeroAction.Finish && (round < 3 || WarningProgress < 0.7f));
+                (heroAction == HeroAction.Finish && (!foe.ShrugsLateFinish || WarningProgress < 0.7f));
             if (Warning && canBreak)
             {
                 FinishRivalAttack(34, Act.Hurt);
@@ -508,12 +430,11 @@ namespace Mare
                     return;
                 }
 
-                float speed = Math.Min(pursuitSpeed, Math.Max(0f, distance - startRange * .88f) / Tick);
+                float speed = Math.Min(foe.Pursuit, Math.Max(0f, distance - startRange * .88f) / Tick);
                 Vector2 desired = Rival.Facing * speed;
-                if (rivalWait > 0 && exchanges > 0 && (round == 1 || round == 3))
+                if (rivalWait > 0 && exchanges > 0 && foe.Strafe > 0)
                 {
-                    float strafe = round == 1 ? 3.15f : 1.93f;
-                    desired = Vector2.Perpendicular(Rival.Facing) * (exchanges % 2 == 0 ? strafe : -strafe);
+                    desired = Vector2.Perpendicular(Rival.Facing) * (exchanges % 2 == 0 ? foe.Strafe : -foe.Strafe);
                     if (distance < 1.35f) desired -= Rival.Facing * 1.9f;
                 }
                 Vector2 motion = Rival.Action == Act.Hurt ? Vector2.zero : Vector2.MoveTowards(Rival.Velocity, desired, .42f);
@@ -532,7 +453,7 @@ namespace Mare
             if (rivalAge == RivalStrike.Windup)
                 ResolveRivalStrike();
             if (!Won && !Lost && rivalAge >= RivalStrike.Windup + RivalStrike.Recovery)
-                FinishRivalAttack(rivalRest, Act.Idle);
+                FinishRivalAttack(foe.Rest, Act.Idle);
         }
 
         private void ResolveRivalStrike()
@@ -542,10 +463,10 @@ namespace Mare
             bool dodging = heroAction == HeroAction.Dodge;
             if (dodging && heroAge <= PerfectTicks && strike.Contains(Origin, Aim, dodgeOrigin))
             {
-                if (round >= 0)
+                if (foe.Armed)
                     counterTicks = CounterDuration;
                 Emit(Mare.Cue.Perfect, Hero.Position, Origin);
-                if (round < 0)
+                if (foe.WonByDodge)
                     EndDuel(true);
                 return;
             }
@@ -565,7 +486,7 @@ namespace Mare
             counterTicks = 0;
             var incoming = Direction(Origin - Hero.Position, Hero.Facing);
             if (!Aiming) Hero.Facing = incoming;
-            shove = -incoming * (round == 2 ? 8.6f : 5.2f);
+            shove = -incoming * foe.Shove;
             Hero.Velocity = Vector2.zero;
             StartHeroAction(HeroAction.Hurt, Act.Hurt);
             Emit(Mare.Cue.Harm, Origin, Hero.Position, damage);
@@ -577,7 +498,7 @@ namespace Mare
         {
             rivalAttacking = false;
             exchanges++;
-            patternIndex = (patternIndex + 1) % pattern.Length;
+            patternIndex = (patternIndex + 1) % foe.Pattern.Length;
             rivalWait = rest;
             Rival.Action = action;
             Rival.Phase = 0f;
@@ -589,7 +510,7 @@ namespace Mare
             Lost = !win;
             rivalAttacking = false;
             Hero.Action = win ? Act.Cheer : Act.Down;
-            Rival.Action = win && round >= 0 ? Act.Down : win ? Act.Idle : Act.Cheer;
+            Rival.Action = win && foe.Armed ? Act.Down : win ? Act.Idle : Act.Cheer;
             Hero.Phase = Rival.Phase = 0f;
             Hero.Velocity = Rival.Velocity = Vector2.zero;
         }

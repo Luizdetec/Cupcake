@@ -141,9 +141,18 @@ namespace Mare
             if (++line < conversation.Length) { Speak(); return; }
             if (quest)
             {
-                if (Stage >= Chapter.Dodge && Stage <= Chapter.Final)
+                Rival rival = Stage switch
                 {
-                    BeginFight((int)Stage - (int)Chapter.Blade);
+                    Chapter.Dodge => Rivals.DodgeLesson,
+                    Chapter.Blade => Rivals.BladeLesson,
+                    Chapter.Quarter => Rivals.Lila,
+                    Chapter.Semi => Rivals.Balu,
+                    Chapter.Final => Rivals.Bento,
+                    _ => null
+                };
+                if (rival != null)
+                {
+                    BeginFight(rival);
                     return;
                 }
                 if (Stage is Chapter.Sailing or Chapter.Complete) { Sail(); return; }
@@ -162,15 +171,15 @@ namespace Mare
             Mode = ScreenMode.Sparring;
             hud.Display(false, false, false, false);
             hud.Menu("Arena livre", "Treine com qualquer rival. Seu progresso na história fica guardado.", Choose,
-                new[] { Opponent(1), Opponent(2), Opponent(3), "Espada com Bruma", "Aula de esquiva", "Voltar" });
+                new[] { Rivals.Lila.Name, Rivals.Balu.Name, Rivals.Bento.Name, "Espada com Bruma", "Aula de esquiva", "Voltar" });
         }
 
-        void BeginFight(int round)
+        void BeginFight(Rival rival)
         {
             Mode = ScreenMode.Match;
             town.Boat.position = dock;
-            City.Populate(round < 1 ? 2 : 1, round > 0);
-            Combat.Start(round, !free && round == 0);
+            City.Populate(rival.Absent, rival.Crowd);
+            Combat.Start(rival, !free);
             sideOfAction = 0;
             hud.Display(false, true, false, false);
             snap = true;
@@ -183,15 +192,8 @@ namespace Mare
             sound.Play(won ? Sfx.Win : Sfx.Lose, .71f);
             string name = won ? "Vitória!" : "Queda na arena";
             string message;
-            if (!won) message = Combat.Round switch
-            {
-                -1 => "Solte a direção e deixe Bruma se aproximar. Espere aparecer AGORA para esquivar. Uma esquiva perfeita basta.",
-                0 => "Ao acertar um corte, emende a Estocada antes que a janela de elo se feche.",
-                1 => "Lila sai de lado depois de atacar. Deixe que ela venha até você e use a Estocada para recuperar a distância.",
-                2 => "O giro de Balu atinge todos os lados. Quando aparecer AGORA, esquive para atravessar o golpe.",
-                _ => "Se Bento levantar a guarda, circule até o flanco dele. Aproveite o instante depois da estocada."
-            };
-            else if (free) message = $"{Combat.Name} reconhece sua vitória.";
+            if (!won) message = Combat.Rival.LossTip;
+            else if (free) message = $"{Combat.Rival.Name} reconhece sua vitória.";
             else
             {
                 message = Stage switch
@@ -211,7 +213,7 @@ namespace Mare
         void LeaveFight()
         {
             if (free) { Arena(); return; }
-            Walk(Combat.Round <= 0 ? new Vector3(-20.4f, 0, .3f) : new Vector3(4.2f, 0, .35f));
+            Walk(Combat.Rival.Exit);
         }
 
         void Sail()
@@ -255,16 +257,14 @@ namespace Mare
             bool fighting = resume == ScreenMode.Match;
             string guide = !fighting
                 ? Mission(Stage) + ". Para completar a carta náutica, suba nos caixotes baixos e salte pelos toldos. Procure também no cais."
-                : Combat.Round < 0
-                    ? "Uma esquiva perfeita basta. Fique no alcance de Bruma, solte a direção e esquive quando aparecer AGORA."
-                    : "Os cortes saem sozinhos de perto. Esquive no AGORA para liberar o contra-ataque. Sem direção, Cupcake recua.";
+                : Combat.Rival.PauseTip;
             string commands = !fighting ? Controls.UsingPad
                 ? "Analógico   Mover       RB   Saltar       B   Esquivar       A   Conversar"
                 : "WASD ou setas   Mover       Espaço   Saltar       Shift ou botão direito   Esquivar       E   Conversar"
                 : Controls.UsingPad
                 ? "B   Esquivar      X   Estocada ou contra-ataque      Y   Giro"
                 : "Shift ou botão direito   Esquivar      J ou clique esquerdo   Estocada ou contra-ataque      K   Giro";
-            if (fighting && Combat.Round < 0)
+            if (fighting && !Combat.Rival.Armed)
                 commands = Controls.UsingPad ? "B   Esquivar          A   Confirmar          Start   Retomar" :
                     "Shift ou botão direito   Esquivar          Enter   Confirmar          Esc   Retomar";
             hud.Menu("Pausa", guide, commands,
@@ -338,7 +338,7 @@ namespace Mare
                     break;
                 case ScreenMode.Sparring:
                     if (c.back || pick == 5) Title();
-                    else { free = true; BeginFight(pick switch { 3 => 0, 4 => -1, _ => pick + 1 }); }
+                    else { free = true; BeginFight(pick switch { 0 => Rivals.Lila, 1 => Rivals.Balu, 2 => Rivals.Bento, 3 => Rivals.BladeLesson, _ => Rivals.DodgeLesson }); }
                     break;
                 case ScreenMode.Options:
                     if (c.back || pick == 3)
@@ -385,14 +385,14 @@ namespace Mare
                     break;
                 case ScreenMode.Pause:
                     if (c.back || pick == 0) ResumeGame();
-                    else if (resume == ScreenMode.Match && pick == 1) BeginFight(Combat.Round);
+                    else if (resume == ScreenMode.Match && pick == 1) BeginFight(Combat.Rival);
                     else if (pick == (resume == ScreenMode.Match ? 2 : 1)) Options();
                     else if (pick == 3) LeaveFight();
                     else Title();
                     break;
                 case ScreenMode.Result:
                     if ((Combat.Fight.Won && !free) || c.back || pick == 1) LeaveFight();
-                    else BeginFight(Combat.Round);
+                    else BeginFight(Combat.Rival);
                     break;
                 case ScreenMode.Credits:
                     if (pick == 0) Walk(new Vector3(26, 0, -1));

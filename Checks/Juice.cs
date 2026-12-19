@@ -48,7 +48,7 @@ try
         combat.HighContrast = combat.ReduceMotion = combat.ReduceFlashes = quiet;
         Pick(1);
         Pick(2);
-        Check(game.Mode == Mode.Match && combat.Round == 3, "Falha ao abrir a arena de Bento");
+        Check(game.Mode == Mode.Match && combat.Rival == Rivals.Bento, "Falha ao abrir a arena de Bento");
         var duel = combat.Fight;
         for (int i = 0; i < rate * 4 && !duel.DodgeNow; i++) Frame();
         Check(duel.DodgeNow && duel.Combo == 0, "Janela de esquiva ausente");

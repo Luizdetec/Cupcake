@@ -8,7 +8,7 @@ void Check(bool condition,string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-var backward = new Duel(3);
+var backward = new Duel(Rivals.Bento);
 int ripostes = 0;
 backward.Cue += (kind,a,b,damage) => { if(kind==Cue.Counter) ripostes++; };
 for(int tick=0;tick<240 && backward.WarningProgress<.85f;tick++)
@@ -19,7 +19,7 @@ Check(backward.CounterLeft>0, "A esquiva para trás não abriu a resposta");
 for(int tick=0;tick<16;tick++) backward.Step(Vector2.zero,false,tick==0,false);
 Check(ripostes==1, "O contra-ataque após o recuo da estocada de Bento deveria atingir uma vez. Acertos: "+ripostes);
 
-var walk = new Duel(1);
+var walk = new Duel(Rivals.Lila);
 walk.Step(Vector2.up, false, false, false);
 Check(walk.Hero.Velocity.y > 0 && walk.Hero.Velocity.y < .2f * Footwork.DuelSpeed, "Arrancada brusca no duelo");
 for (int i=0; i<13; i++) walk.Step(Vector2.up, false, false, false);
@@ -29,14 +29,14 @@ Check(walk.Hero.Velocity.y > 0 && walk.Hero.Velocity.y < Footwork.DuelSpeed, "Fr
 for (int i=0; i<9; i++) walk.Step(Vector2.zero, false, false, false);
 Check(walk.Hero.Velocity == Vector2.zero, "Deslize no duelo");
 
-var strafe = new Duel(1);
+var strafe = new Duel(Rivals.Lila);
 strafe.Step(Vector2.left, false, false, false, Vector2.right);
 Check(strafe.Hero.Velocity.x < 0 && strafe.Hero.Facing == Vector2.right, "Recuar desviou a mira");
 strafe.Step(Vector2.up, true, false, false, Vector2.right);
 Check(strafe.Hero.Velocity.y > Footwork.DuelSpeed && strafe.Hero.Facing == Vector2.right,
     "A esquiva lateral demorou ou desviou a mira");
 
-var aimed = new Duel(0);
+var aimed = new Duel(Rivals.BladeLesson);
 for (int i=0; i<65; i++) aimed.Step(Vector2.zero, false, false, false, Vector2.left);
 Check(aimed.Hero.Action==Act.Idle && !aimed.InRange && aimed.Rival.Hp==aimed.Rival.MaxHp,
     "Cupcake atacou de costas para o rival");
@@ -46,7 +46,7 @@ int remaining = aimed.Rival.Hp;
 for (int i=0; i<12; i++) aimed.Step(Vector2.zero, false, i==0, false, Vector2.left);
 Check(aimed.Hero.Facing == Vector2.left && aimed.Rival.Hp==remaining, "A Estocada ignorou a mira");
 
-var answer = new Duel(3);
+var answer = new Duel(Rivals.Bento);
 for (int i=0; i<240 && answer.WarningProgress<.85f; i++)
     answer.Step(Vector2.zero, false, false, false, Vector2.right);
 answer.Step(Vector2.zero, true, false, false, Vector2.right);
@@ -55,26 +55,26 @@ Check(answer.CounterLeft>0, "A esquiva com mira não abriu o contra-ataque");
 for (int i=0; i<8; i++) answer.Step(Vector2.zero, false, i==0, false, Vector2.right);
 Check(answer.Hero.Action==Act.Counter && answer.Rival.Hp<answer.Rival.MaxHp, "O contra-ataque mirado não acertou");
 
-var cancel = new Duel(1);
+var cancel = new Duel(Rivals.Lila);
 for(int tick=0;tick<90 && cancel.Hero.Action!=Act.Attack;tick++)
     cancel.Step(Vector2.right,false,false,false);
 Check(cancel.Hero.Action==Act.Attack,"O movimento bloqueou o ataque automático");
 cancel.Step(Vector2.up,true,true,false);
 Check(cancel.Hero.Action==Act.Dodge,"Esquiva perdeu prioridade para a estocada");
 
-var skip = new Duel(1);
+var skip = new Duel(Rivals.Lila);
 for (int tick=0;tick<150 && !skip.CanChain;tick++) skip.Step(Vector2.right,false,false,false);
 Check(skip.CanChain,"O primeiro corte não abriu a janela de elo");
 skip.Step(Vector2.up,true,false,false);
 Check(!skip.CanChain && skip.Hero.Action==Act.Dodge,"A dica de elo continuou ativa durante a esquiva");
 
-var lesson = new Duel(0, true);
+var lesson = new Duel(Rivals.BladeLesson, true);
 for (int i=0;i<570;i++) lesson.Step(Vector2.zero,false,false,false);
 Check(lesson.NeedsTechnique && lesson.Rival.Hp==1 && !lesson.Won, "O treino da história foi vencido só com a espada automática");
 for (int i=0;i<160 && !lesson.Won;i++) lesson.Step(Vector2.zero,false,true,false);
 Check(lesson.Won && !lesson.NeedsTechnique,"A técnica não concluiu a aula");
 
-var flanking = new Duel(3);
+var flanking = new Duel(Rivals.Bento);
 for (int i=0; i<150 && !flanking.Warning; i++) flanking.Step(Vector2.zero,false,false,false);
 Check(flanking.Guarded && flanking.Threatened,"A primeira estocada deveria ameaçar a posição inicial");
 var start=flanking.Origin;
@@ -87,7 +87,7 @@ for (int round = -1; round <= 3; round++)
 {
     foreach (int delay in new[] { -1, 0, 11 })
     {
-        var timing = new Duel(round);
+        var timing = new Duel(Rivals.All[round + 1]);
         int perfect = 0;
         timing.Cue += (kind, a, b, n) => { if (kind == Cue.Perfect) perfect++; };
         for (int tick = 0; tick < 240 && !timing.Warning; tick++)
@@ -112,7 +112,7 @@ for (int round = 0; round <= 3; round++)
 for (int delay = 0; delay < 12; delay++)
 for (int press = 0; press <= 12; press++)
 {
-    var early = new Duel(round);
+    var early = new Duel(Rivals.All[round + 1]);
     int perfect = 0, arts = 0, counters = 0;
     early.Cue += (kind, a, b, n) =>
     {
@@ -137,7 +137,7 @@ for (int press = 0; press <= 12; press++)
 // Keep the last visible opportunity usable, then expire it on the next step.
 foreach (int extra in new[] { 0, 1 })
 {
-    var late = new Duel(0);
+    var late = new Duel(Rivals.BladeLesson);
     for (int tick = 0; tick < 240 && !late.DodgeNow; tick++) late.Step(Vector2.zero, false, false, false);
     for (int tick = 0; tick < 12; tick++) late.Step(Vector2.zero, tick == 0, false, false);
     Check(late.CounterFraction == 1, "A esquiva sem ataque não abriu a resposta");
@@ -147,7 +147,7 @@ foreach (int extra in new[] { 0, 1 })
     late.Step(Vector2.zero, false, true, false);
     Check(late.Hero.Action == (extra == 0 ? Act.Counter : Act.Thrust), "O golpe divergiu da indicação final");
 
-    var link = new Duel(0);
+    var link = new Duel(Rivals.BladeLesson);
     for (int tick = 0; tick < 150 && !link.CanChain; tick++) link.Step(Vector2.zero, false, false, false);
     for (int tick = 0; tick < 18 + extra; tick++) link.Step(Vector2.zero, false, false, false);
     Check(link.CanChain == (extra == 0), "Duração incorreta do elo");
@@ -157,7 +157,7 @@ foreach (int extra in new[] { 0, 1 })
 }
 
 // Balu can start his next swing while the previous counter is still available.
-var twice = new Duel(2);
+var twice = new Duel(Rivals.Balu);
 int perfects = 0, replies = 0;
 twice.Cue += (kind, a, b, n) =>
 {
@@ -172,7 +172,7 @@ Check(twice.DodgeNow && twice.CounterLeft > 0, "Não houve duas janelas seguidas
 for (int tick = 0; tick < 35; tick++) twice.Step(Vector2.zero, tick == 0, tick == 1, false);
 Check(perfects == 2 && replies == 1, "A resposta anterior cancelou a segunda esquiva");
 
-var queued = new Duel(1);
+var queued = new Duel(Rivals.Lila);
 queued.Step(Vector2.left, true, false, false);
 for (int i = 0; i < 28; i++) queued.Step(Vector2.zero, false, false, false);
 queued.Step(Vector2.up, true, false, false);
@@ -183,7 +183,7 @@ Check(queued.Hero.Action == Act.Dodge && queued.Hero.Velocity.y > 10,
 var rng = new System.Random(751);
 for(int index=0;index<36;index++)
 {
-    var duel=new Duel(1+index%3);
+    var duel=new Duel(Rivals.All[2+index%3]);
     Vector2 move=Vector2.zero;
     for (int tick=0;tick<1800 && !duel.Lost && !duel.Won;tick++)
     {
@@ -200,7 +200,7 @@ for(int round=-1;round<=3;round++)
 {
     foreach (bool play in new[]{false,true})
     {
-        var d=new Duel(round);
+        var d=new Duel(Rivals.All[round + 1]);
         int hits=0;
         d.Cue+=(kind,a,b,n)=>{if(kind==Cue.Hit) hits++;};
         int tick=0;

@@ -929,19 +929,19 @@ namespace Mare
                 Vector3.one * (1 + slot.pulse * .36f + (lit ? .042f * Mathf.Sin(16 * clock) : 0));
         }
 
-        public void Battle(Duel d, int round, string opponent, string match, float dt, float victoryPose = 0)
+        public void Battle(Duel d, Rival rival, float dt, float victoryPose = 0)
         {
-            bool lesson = round < 0;
+            bool lesson = !rival.Armed;
             bool gamepad = Controls.UsingPad;
             bool end = d.Won || d.Lost;
             if (duel != d)
             {
                 duel = d;
-                Fit(status, match);
+                Fit(status, rival.Title);
                 Fit(plates[0].name, "Cupcake");
-                Fit(plates[1].name, opponent);
+                Fit(plates[1].name, rival.Name);
                 Face(plates[0].portrait, 10);
-                Face(plates[1].portrait, round switch { 1 => 4, 2 => 5, 3 => 2, _ => 1 });
+                Face(plates[1].portrait, rival.Face);
                 foreach (var p in plates) { p.hp = -1; p.flash = 0; }
                 techniqueBar.sizeDelta = new Vector2((lesson ? 1 : skills.Length) * SlotWidth + 22, TechniqueHeight);
                 skills[1].root.anchoredPosition = lesson ? Vector2.zero : Vector2.left * (SlotWidth * .5f);
@@ -976,7 +976,7 @@ namespace Mare
                     Vector3.one * (1 + scale * scale * (1.7f - 2.7f * scale));
             }
 
-            bool flank = round > 0 && d.Exposed;
+            bool flank = rival.Flanks && d.Exposed;
             bool threatened = d.Threatened;
             bool dodge = d.DodgeNow;
             bool dodged = d.DodgedInTime;
@@ -1040,7 +1040,7 @@ namespace Mare
                 "<color=#FFC369>J ou clique esquerdo</color>   Atacar pelo flanco";
             else if (d.Art2Ready >= 1) message = gamepad ? "<color=#FFC369>Y</color>   Giro de Maré carregado" :
                 "<color=#FFC369>K</color>   Giro de Maré carregado";
-            else if (round == 0) message = !inRange ? "Chegue perto e mire no rival para cortar." :
+            else if (rival.TeachesBlade) message = !inRange ? "Chegue perto e mire no rival para cortar." :
                 gamepad ? "Aperte X logo após o corte para emendar a estocada." :
                     "Após um corte, clique com o botão esquerdo para emendar a estocada.";
             else message = "";

@@ -59,7 +59,7 @@ void Win()
         var delta = duel.Rival.Position - duel.Hero.Position;
         bool dodge = duel.Warning && duel.WarningProgress >= .865f && duel.DodgeReady >= 1;
         bool spin = !duel.Warning && duel.Art2Ready >= 1 && delta.magnitude < 2;
-        Vector2 move = game.Combat.Round < 0 || delta.magnitude < .75f ? Vector2.zero : delta.normalized;
+        Vector2 move = game.Combat.Rival == Rivals.DodgeLesson || delta.magnitude < .75f ? Vector2.zero : delta.normalized;
         if (dodge) move = Vector2.Perpendicular(delta).normalized;
         Frame(new Controls
         {
@@ -78,7 +78,7 @@ try
     Use();
     for (int i = 0; i < 4; i++) Frame(new Controls { next = true });
     Use();
-    Check(game.Mode == Mode.Match && game.Combat.Round == -1, "Aula de esquiva indisponível");
+    Check(game.Mode == Mode.Match && game.Combat.Rival == Rivals.DodgeLesson, "Aula de esquiva indisponível");
     for (int i = 0; i < 180 && !game.Combat.Fight.DodgeNow; i++) Frame();
     Check(game.Combat.Fight.DodgeNow, "A aula não mostrou a janela de esquiva");
     Frame(new Controls { dodge = true });

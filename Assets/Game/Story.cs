@@ -17,23 +17,6 @@ namespace Mare
 
     public static class Story
     {
-        public static string Opponent(int round) => round switch
-        {
-            1 => "Lila, a Veloz",
-            2 => "Balu do Forno",
-            3 => "Capitão Bento",
-            _ => "Mestra Bruma"
-        };
-
-        public static string Match(int round) => round switch
-        {
-            -1 => "A primeira esquiva",
-            0 => "Aula de espada",
-            1 => "Quartas de final",
-            2 => "Semifinal",
-            _ => "Final das Nove Vidas"
-        };
-
         public static string Mission(Chapter step) => step switch
         {
             Chapter.Boat => "Fale com Tito no cais",

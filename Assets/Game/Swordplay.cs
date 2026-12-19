@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static Mare.Ink;
 
@@ -7,12 +8,12 @@ namespace Mare
     {
         const float Tick = 1f / 60;
         readonly CatRig hero;
-        readonly CatRig[] opponents = new CatRig[4];
+        readonly Dictionary<int, CatRig> opponents = new();
         readonly Hud hud;
         readonly Soundtrack sound;
         readonly CombatInk ink;
         readonly TrailRenderer blade;
-        readonly TrailRenderer[] blades = new TrailRenderer[4];
+        readonly Dictionary<int, TrailRenderer> blades = new();
         CatRig opponent;
         TrailRenderer enemyBlade;
         float time, held, heroFlash, enemyFlash, beat, finalPose;
@@ -45,7 +46,7 @@ namespace Mare
 
         PoseSample oldHero, oldRival;
         public Duel Fight { get; private set; }
-        public int Round { get; private set; }
+        public Rival Rival { get; private set; }
         public Vector3 Center { get; private set; }
         public Vector3 Target => (hero.Root.position + opponent.Root.position) * .5f;
         public float Distance => Vector3.Distance(hero.Root.position, opponent.Root.position);
@@ -57,17 +58,17 @@ namespace Mare
         public float Zoom { get; private set; }
         public float VictoryPose => Fight.Won ? Mathf.SmoothStep(0, 1, (finalPose - .30f) / .42f) : 0;
         public bool Over => finalPose > 1.12f;
-        public string Name => Story.Opponent(Round);
 
         public Swordplay(Transform root, CatRig actor, CombatInk effects, Soundtrack audio, Hud view)
         {
             hero = actor; hud = view; sound = audio; ink = effects;
             blade = ink.Trail(hero.Tip, Mint, .36f);
-            for (int i = 0; i < opponents.Length; i++)
+            foreach (var rival in Rivals.All)
             {
-                opponents[i] = new CatRig(root, i + 1);
-                blades[i] = ink.Trail(opponents[i].Tip, Coral, .4f);
-                opponents[i].Root.gameObject.SetActive(false);
+                if (opponents.ContainsKey(rival.Cat)) continue;
+                var rig = opponents[rival.Cat] = new CatRig(root, rival.Cat);
+                blades[rival.Cat] = ink.Trail(rig.Tip, Coral, .4f);
+                rig.Root.gameObject.SetActive(false);
             }
         }
 
@@ -82,15 +83,15 @@ namespace Mare
             ink.Clear();
         }
 
-        public void Start(int round, bool lesson = false)
+        public void Start(Rival rival, bool lesson = false)
         {
             End();
-            Round = round;
-            Center = round <= 0 ? new Vector3(-19, 0, 0) : Vector3.zero;
-            Fight = new Duel(round, lesson);
+            Rival = rival;
+            Center = rival.Arena;
+            Fight = new Duel(rival, lesson);
             Fight.Cue += React;
-            opponent = opponents[Mathf.Max(0, round)];
-            enemyBlade = blades[Mathf.Max(0, round)];
+            opponent = opponents[rival.Cat];
+            enemyBlade = blades[rival.Cat];
             opponent.Root.gameObject.SetActive(true);
             oldHero = new PoseSample(Fight.Hero);
             oldRival = new PoseSample(Fight.Rival);
@@ -115,7 +116,7 @@ namespace Mare
                     ink.StartWake(Center + from.XZ(), false);
                     ink.Spray(Center + from.XZ(.35f), Mint, 10, .57f);
                     sound.Play(Sfx.Dodge, .67f);
-                    if (Round < 0 && Fight.Warning && Fight.Threatened && !Fight.PerfectWindow)
+                    if (Rival.WonByDodge && Fight.Warning && Fight.Threatened && !Fight.PerfectWindow)
                         hud.Notify("Cedo! Espere o AGORA.", Gold, 1.35f);
                     break;
                 case Cue.Art:
@@ -153,7 +154,7 @@ namespace Mare
                 case Cue.Hit:
                 case Cue.Harm:
                     bool hurt = cue == Cue.Harm;
-                    if (hurt && Round < 0 && Fight.Hero.Hp > 0)
+                    if (hurt && Rival.WonByDodge && Fight.Hero.Hp > 0)
                         hud.Notify("Esquive no AGORA", Gold, 1.3f);
                     bool strong = damage >= 15;
                     var color = hurt ? Coral : strong ? Gold : Mint;
@@ -207,10 +208,11 @@ namespace Mare
             held = Mathf.Max(0, held - dt);
             if (beat > 0) motion *= .48f;
             // Slow the decision, not the dodge that follows the button press.
-            if (!dodge && Fight.DodgeNow && (ExtraTime || Round < 0))
-                motion *= Round < 0 ? .35f : .5f;
+            float now = ExtraTime ? Mathf.Min(.5f, Rival.DodgeSlow) : Rival.DodgeSlow;
+            if (!dodge && Fight.DodgeNow && now < 1)
+                motion *= now;
             else if (!dodge && Fight.Warning && Fight.Threatened && Fight.CanDodge && Fight.WarningProgress > .67f)
-                motion *= Round < 0 ? .55f : Round == 0 ? .80f : 1;
+                motion *= Rival.TellSlow;
             heroFlash = Mathf.MoveTowards(heroFlash, 0, motion * 11);
             enemyFlash = Mathf.MoveTowards(enemyFlash, 0, motion * 11);
             leanHero *= Mathf.Exp(-19 * motion);
@@ -257,9 +259,9 @@ namespace Mare
             }
             Focus = ReduceFlashes || ReduceMotion ? 0 :
                 Mathf.MoveTowards(Focus, beat > .12f ? 1 : 0, dt * (beat > .12f ? 10 : 3.2f));
-            Animate(hero, Fight.Hero, oldHero, leanHero, heroFlash, motion, Round >= 0, blade);
+            Animate(hero, Fight.Hero, oldHero, leanHero, heroFlash, motion, Rival.Armed, blade);
             Animate(opponent, Fight.Rival, oldRival, leanFoe, enemyFlash, motion, true, enemyBlade);
-            hud.Battle(Fight, Round, Name, Story.Match(Round), dt, VictoryPose);
+            hud.Battle(Fight, Rival, dt, VictoryPose);
         }
 
         void Animate(CatRig actor, Fighter fighter, PoseSample previous, Vector2 recoil, float flash, float dt, bool armed, TrailRenderer trail)

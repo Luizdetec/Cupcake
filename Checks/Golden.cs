@@ -33,7 +33,7 @@ for (int style = 0; style < 3; style++)
     }
 
     var rng = new System.Random(seed);
-    var duel = new Duel(round, round == 0 && seed == 11);
+    var duel = new Duel(Rivals.All[round + 1], round == 0 && seed == 11);
     duel.Cue += (kind, from, to, damage) => { Word(kind); Point(from); Point(to); Mix(damage); };
     Vector2 move = Vector2.zero, aim = Vector2.zero;
     int ticks = 0;

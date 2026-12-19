@@ -9,4 +9,6 @@ rule() { # rule <description> <pattern> <allowed files regex> [allowed lines reg
 }
 # PlayerPrefs keys and the music loops in Soundtrack are the only lower-case names that stay strings.
 rule "ação, sinal ou som escrito como texto: use Act ou Cue (Duel.cs) ou Sfx (Soundtrack.cs)" '"[a-z]+"' '^$' 'PlayerPrefs\.|= Loop\(owner, "'
+# What differs per duel lives in Rival.cs as data. Branching on a duel number brings back the switches it replaced.
+rule "duelo escolhido por número: leia o campo do Rival (Rival.cs)" '\b[Rr]ound\b *(==|!=|<=|>=|<|>|switch\b)' '^$'
 exit $status
