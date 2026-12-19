@@ -72,7 +72,8 @@ try
     device.SetValue(null, false);
     Lists("Capa", "Começar", "Arena livre", "Opções");
     Pick(2);
-    Lists("Opções", $"Música     {Percent(settings.Music)}", $"Efeitos     {Percent(settings.Effects)}", "Acessibilidade", "Voltar");
+    Lists("Opções", $"Música     {Percent(settings.Music)}", $"Efeitos     {Percent(settings.Effects)}", "Acessibilidade",
+        $"Tela cheia     {YesNo(settings.Fullscreen)}", "Voltar");
     Pick(2);
     Lists("Acessibilidade", $"Alto contraste     {YesNo(settings.HighContrast)}",
         $"Reduzir movimento     {YesNo(settings.ReduceMotion)}", $"Reduzir clarões     {YesNo(settings.ReduceFlashes)}",
@@ -105,12 +106,11 @@ try
     for (int person = 0; person < 2; person++)
     {
         Talk();
-        for (int i = 0; i < 9 && game.Mode == Mode.Talk; i++) Use();
+        for (int i = 0; i < 30 && game.Mode == Mode.Talk; i++) Use();
     }
     Check(game.Stage == Chapter.Dodge, $"A conversa com Bento não levou a Bruma, e sim a {game.Stage}");
     Talk();
-    Use();
-    Use();
+    for (int i = 0; i < 9 && !Shows("Conversas", Hint.HoldStill.Text); i++) Use();
     FollowsDevice("Conversas",
         "Fique parada e me deixe chegar perto. Quando aparecer AGORA, aperte Shift ou clique com o botão direito uma vez.",
         "Solte o analógico e me deixe chegar perto. Quando aparecer AGORA, aperte B uma vez. Quero ver o fio passar raspando.");

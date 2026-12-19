@@ -15,6 +15,8 @@ namespace Mare
             public string Name, About;
             public Func<string> Value;
             public Action Pick;
+            // Left is -1 and right is +1. Only value rows have one, and it stops at the ends.
+            public Action<int> Step;
             public string Label => Value == null ? Name : $"{Name}     {Value()}";
         }
 
@@ -38,9 +40,25 @@ namespace Mare
         public void Add(string name, Action pick, string about = null) =>
             Items.Add(new Item { Name = name, Pick = pick, About = about });
 
-        // A value row shows its value after the name, and picking it changes the value in place.
-        public void Add(string name, Func<string> value, Action change, string about = null) =>
-            Items.Add(new Item { Name = name, Value = value, Pick = change, About = about });
+        // A volume row shows its level as a percentage. Confirm turns it up and wraps to silence, as it always did.
+        public void Add(string name, Func<int> level, Action<int> set, string about = null) =>
+            Items.Add(new Item
+            {
+                Name = name, About = about,
+                Value = () => $"{level() * 10}%",
+                Pick = () => set((level() + Settings.Notch) % (Settings.Loudest + Settings.Notch)),
+                Step = way => set(Math.Clamp(level() + way * Settings.Notch, 0, Settings.Loudest))
+            });
+
+        // A switch row: confirm flips it, left turns it off and right turns it on.
+        public void Add(string name, Func<bool> on, Action<bool> set, string about = null) =>
+            Items.Add(new Item
+            {
+                Name = name, About = about,
+                Value = () => on() ? "Sim" : "Não",
+                Pick = () => set(!on()),
+                Step = way => set(way > 0)
+            });
 
         public IEnumerator<Item> GetEnumerator() => Items.GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

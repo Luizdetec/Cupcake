@@ -21,9 +21,8 @@ namespace Mare
         readonly TitleBackdrop backdrop;
         readonly MenuPanel menu;
         float fade, clock;
-        public int Selected => menu.Selected;
 
-        public Hud(Transform owner, Settings options)
+        public Hud(Transform owner, Settings options, Soundtrack sound)
         {
             canvas = Node(owner, "Interface", Center, 0, 0, 0, 0);
             canvas.gameObject.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
@@ -35,7 +34,7 @@ namespace Mare
 
             // Creation order is draw order.
             field = Layer(canvas, "Porto");
-            port = new PortHud(kit, field, options);
+            port = new PortHud(kit, field, options, sound);
             fight = Layer(canvas, "Duelo");
             battle = new BattleHud(kit, fight, options);
             numbers = new DamageNumbers(kit, fight, options);
@@ -45,12 +44,12 @@ namespace Mare
             for (int i = -1; i <= 1; i += 2) Art(pause, null, Center, i * 5, 0, 6, 19, Paper);
             notice = new Notice(kit, canvas, options);
             chat = Layer(canvas, "Conversas");
-            dialogue = new DialogueBox(kit, chat, options);
+            dialogue = new DialogueBox(kit, chat, options, sound);
             sea = Layer(canvas, "Partida");
             ending = new Ending(kit, sea);
             title = Layer(canvas, "Capa");
             backdrop = new TitleBackdrop(kit, title, options);
-            menu = new MenuPanel(kit, canvas, options);
+            menu = new MenuPanel(kit, canvas, options, sound);
             curtain = Art(canvas, null, Center, 0, 0, 0, 0, Navy);
             curtain.rectTransform.anchorMin = Vector2.zero;
             curtain.rectTransform.anchorMax = Vector2.one;
@@ -87,10 +86,10 @@ namespace Mare
             menu.Open(m, cover);
         }
 
-        public void Refresh() => menu.Refresh();
         public void ForgetCity() => port.Forget();
-        public System.Action Select(Controls c) => menu.Select(c);
+        public void Select(Controls c, float dt) => menu.Select(c, dt);
         public void Talk(string who, Hint line, int face) => dialogue.Talk(who, line, face);
+        public bool FinishLine() => dialogue.Finish();
         public void Sail(string text, float time) => ending.Sail(text, time);
         public void Notify(Hint text, Color color, float duration = 1.2f) => notice.Notify(text, color, duration);
         public void Number(Vector3 at, int damage, bool hurt, float side, bool blocked) => numbers.Add(at, damage, hurt, side, blocked);
@@ -99,9 +98,9 @@ namespace Mare
         public void World(Camera cam, Promenade city, Chapter stage, string near, int coins, float dt) =>
             port.World(cam, city, stage, near, coins, dt, clock);
 
-        public void Battle(Duel d, Rival rival, float dt, float victoryPose = 0)
+        public void Battle(Duel d, Rival rival, float dt, float victoryPose, bool peril)
         {
-            battle.Update(d, rival, dt, victoryPose, clock, cue);
+            battle.Update(d, rival, dt, victoryPose, peril, clock, cue);
             Show(pause, !(d.Won || d.Lost));
         }
 

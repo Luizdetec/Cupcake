@@ -16,6 +16,7 @@ namespace Mare
             public Image bar, lag;
             public int hp = -1;
             public float flash;
+            public bool peril;
         }
 
         sealed class Ability
@@ -33,6 +34,8 @@ namespace Mare
             SpinBruma = "Aperte {Spin} para acertar Bruma com o Giro de Maré.";
 
         const float StrikeWidth = 292, SlotWidth = 244, TechniqueHeight = 84;
+        // In peril Cupcake's bar beats between mint and coral at PerilBeat radians a second and her portrait swells by PerilSwell.
+        const float PerilBeat = 7.5f, PerilSwell = .07f;
         readonly Kit kit;
         readonly Settings settings;
         readonly RectTransform matchRibbon, danger, perfectZone, timing, combo, stance, techniqueBar, tip, victory;
@@ -179,12 +182,13 @@ namespace Mare
             input.thrust |= input.click;
         }
 
-        void UpdateHealth(int i, Fighter actor, bool training, float dt)
+        void UpdateHealth(int i, Fighter actor, bool training, bool peril, float dt, float clock)
         {
             var p = plates[i];
             float ratio = (float)actor.Hp / actor.MaxHp;
             bool changed = actor.Hp != p.hp;
-            if (!changed && p.flash <= 0 && lagHealth[i] == ratio) return;
+            if (!changed && p.flash <= 0 && lagHealth[i] == ratio && !peril && !p.peril) return;
+            p.peril = peril;
             if (changed)
             {
                 if (p.hp < 0) lagHealth[i] = ratio;
@@ -194,10 +198,12 @@ namespace Mare
                 Fill(p.bar, ratio);
             }
             p.flash = Mathf.Max(0, p.flash - dt);
-            p.bar.color = Color.Lerp(i == 0 ? Mint : Coral, Paper, settings.ReduceFlashes ? 0 : p.flash * 4);
+            float beat = peril ? .5f + .5f * Mathf.Sin(clock * PerilBeat) : 0;
+            var color = i == 0 ? Color.Lerp(Mint, Coral, peril && settings.ReduceFlashes ? 1 : beat) : Coral;
+            p.bar.color = Color.Lerp(color, Paper, settings.ReduceFlashes ? 0 : p.flash * 4);
             if (p.flash <= .14f) lagHealth[i] = Mathf.MoveTowards(lagHealth[i], ratio, dt * .96f);
             Fill(p.lag, lagHealth[i]);
-            p.portrait.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + .32f * p.flash);
+            p.portrait.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + .32f * p.flash + PerilSwell * beat);
         }
 
         void UpdateWarning(Duel d, bool lesson, bool threatened, bool dodge, bool dodged, ActionCue cue)
@@ -256,7 +262,7 @@ namespace Mare
                 Vector3.one * (1 + slot.pulse * .36f + (lit ? .042f * Mathf.Sin(16 * clock) : 0));
         }
 
-        public void Update(Duel d, Rival rival, float dt, float victoryPose, float clock, ActionCue cue)
+        public void Update(Duel d, Rival rival, float dt, float victoryPose, bool peril, float clock, ActionCue cue)
         {
             bool lesson = !rival.Armed;
             bool gamepad = Controls.UsingPad;
@@ -269,7 +275,7 @@ namespace Mare
                 Fit(plates[1].name, rival.Name);
                 kit.Face(plates[0].portrait, 10);
                 kit.Face(plates[1].portrait, rival.Face);
-                foreach (var p in plates) { p.hp = -1; p.flash = 0; }
+                foreach (var p in plates) { p.hp = -1; p.flash = 0; p.peril = false; }
                 techniqueBar.sizeDelta = new Vector2((lesson ? 1 : skills.Length) * SlotWidth + 22, TechniqueHeight);
                 skills[1].root.anchoredPosition = lesson ? Vector2.zero : Vector2.left * (SlotWidth * .5f);
                 for (int i = 0; i < skills.Length; i++)
@@ -291,8 +297,8 @@ namespace Mare
                 var bindings = gamepad ? pad : pc;
                 for (int i = 0; i < skills.Length; i++) Fit(skills[i].input, bindings[i]);
             }
-            UpdateHealth(0, d.Hero, false, dt);
-            UpdateHealth(1, d.Rival, lesson, dt);
+            UpdateHealth(0, d.Hero, false, peril, dt, clock);
+            UpdateHealth(1, d.Rival, lesson, false, dt, clock);
             Show(techniqueBar, !end);
             Show(victory, victoryPose > 0);
             if (victoryPose > 0)

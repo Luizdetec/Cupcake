@@ -9,9 +9,10 @@ namespace Mare
         public enum ScreenMode { Title, NewGame, Sparring, City, Talk, Match, Result, Pause, Options, Ship, Credits, Accessibility }
         static readonly Hint Choose = "{Choose}    Escolher          {Confirm}    Confirmar          {Back}    Voltar",
             ChooseOnTitle = "{Choose}    Escolher          {Confirm}    Confirmar",
+            Adjust = "{Move}    Escolher e ajustar          {Confirm}    Confirmar          {Back}    Voltar",
             CityKeys = "{Move}   Mover       {Jump}   Saltar       {Dodge}   Esquivar       {Talk}   Conversar",
             DuelKeys = "{Dodge}   Esquivar      {Thrust}   Estocada ou contra-ataque      {Spin}   Giro",
-            LessonKeys = "{Dodge}   Esquivar          {Confirm}   Confirmar          {Back}   Retomar";
+            LessonKeys = "{Dodge}   Esquivar          {Confirm}   Confirmar          {Pause}   Retomar";
         readonly Vector3 dock = new(35, 0, 0);
         ScreenMode resume;
         readonly GameInput input = new();
@@ -33,6 +34,9 @@ namespace Mare
         public ScreenMode Mode { get; private set; }
         public Chapter Stage => progress.Stage;
         public Settings Settings { get; private set; }
+        public Rumble Rumble { get; private set; }
+        // Only a desktop build can close itself. The Editor ignores Application.Quit, so checks set this to see the item.
+        public bool CanQuit { get; set; }
         public Promenade City { get; private set; }
         public Swordplay Combat { get; private set; }
         public int Money => At(Stage).Money;
@@ -46,13 +50,15 @@ namespace Mare
             QualitySettings.vSyncCount = 1;
             Application.targetFrameRate = 120;
             Settings = new Settings();
+            Rumble = new Rumble(Settings);
+            CanQuit = Application.platform is RuntimePlatform.OSXPlayer or RuntimePlatform.WindowsPlayer or RuntimePlatform.LinuxPlayer;
             town = new PortTown(transform);
             hero = new CatRig(transform, Cat.Cupcake);
             sound = new Soundtrack(gameObject, Settings);
-            hud = new Hud(transform, Settings);
+            hud = new Hud(transform, Settings, sound);
             ink = new CombatInk(transform, Settings);
             City = new Promenade(transform, sound, ink, hud, Settings);
-            Combat = new Swordplay(transform, hero, ink, sound, hud, Settings);
+            Combat = new Swordplay(transform, hero, ink, sound, Rumble, hud, Settings);
             view = new CameraRig(cam, hero, City, Combat, Settings, town.Boat);
             Title();
         }
@@ -71,6 +77,7 @@ namespace Mare
                 { "Opções", () => Options(Title) }
             };
             if (progress.HasSave) menu.Add("Novo jogo", NewGame);
+            if (CanQuit) menu.Add("Sair", Application.Quit);
             hud.Open(menu);
         }
 
@@ -124,7 +131,7 @@ namespace Mare
         {
             Line part = conversation[line];
             hud.Talk(part.Who, part.Text, part.Face);
-            sound.Play(Sfx.Click, .48f);
+            sound.Play(Tap.Confirm);
         }
 
         void AdvanceText(Controls c)
@@ -133,9 +140,11 @@ namespace Mare
             {
                 Mode = ScreenMode.City;
                 hud.Display(true, false, false, false);
+                sound.Play(Tap.Back);
                 return;
             }
             if (!c.use && !c.click) return;
+            if (hud.FinishLine()) return;
             if (++line < conversation.Length) { Speak(); return; }
             string notice = null;
             if (quest)
@@ -248,6 +257,7 @@ namespace Mare
             progress.Stage = Chapter.Complete;
             progress.Save();
             Mode = ScreenMode.Credits;
+            sound.Play(Sfx.Chain, .55f);
             hud.Open(new Menu("O primeiro horizonte", progress.ChartComplete ? "Cupcake partiu com a carta náutica completa. Fim do capítulo I." : "A Sardinha deixa Porto Ronrom. Fim do capítulo I.",
                 "Cupcake     /     Beta", back: Title)
             {
@@ -261,6 +271,7 @@ namespace Mare
         {
             resume = Mode;
             Mode = ScreenMode.Pause;
+            Rumble.Stop();
             bool fighting = resume == ScreenMode.Match;
             if (fighting) Combat.Release();
             string guide = !fighting
@@ -287,11 +298,12 @@ namespace Mare
         {
             Mode = ScreenMode.Options;
             Menu options = null;
-            options = new Menu("Opções", "Ajuste o volume ou personalize os avisos, os efeitos e os controles dos duelos em Acessibilidade.", Choose, back: leave)
+            options = new Menu("Opções", "Ajuste o volume ou personalize os avisos, os efeitos e os controles dos duelos em Acessibilidade.", Adjust, back: leave)
             {
-                { "Música", () => Percent(Settings.Music), () => Settings.Music = (Settings.Music + 2) % 12 },
-                { "Efeitos", () => Percent(Settings.Effects), () => Settings.Effects = (Settings.Effects + 2) % 12 },
+                { "Música", () => Settings.Music, level => Settings.Music = level },
+                { "Efeitos", () => Settings.Effects, level => Settings.Effects = level },
                 { "Acessibilidade", () => Accessibility(options) },
+                { "Tela cheia", () => Settings.Fullscreen, on => Settings.Fullscreen = on },
                 { "Voltar", leave }
             };
             hud.Open(options);
@@ -305,58 +317,58 @@ namespace Mare
                 Mode = ScreenMode.Options;
                 hud.Open(options);
             }
-            hud.Open(new Menu("Acessibilidade", "", Choose, back: Return)
+            hud.Open(new Menu("Acessibilidade", "", Adjust, back: Return)
             {
-                { "Alto contraste", () => YesNo(Settings.HighContrast), () => Settings.HighContrast = !Settings.HighContrast,
+                { "Alto contraste", () => Settings.HighContrast, on => Settings.HighContrast = on,
                     "Reforça os contornos no chão, amplia os avisos de combate e escurece o fundo dos textos." },
-                { "Reduzir movimento", () => YesNo(Settings.ReduceMotion), () => Settings.ReduceMotion = !Settings.ReduceMotion,
-                    "Desliga os tremores, o zoom dos golpes e os rastros. Os avisos de perigo continuam visíveis." },
-                { "Reduzir clarões", () => YesNo(Settings.ReduceFlashes), () => Settings.ReduceFlashes = !Settings.ReduceFlashes,
+                { "Reduzir movimento", () => Settings.ReduceMotion, on => Settings.ReduceMotion = on,
+                    "Desliga os tremores, o zoom dos golpes, os rastros e a vibração do controle. Os avisos de perigo continuam visíveis." },
+                { "Reduzir clarões", () => Settings.ReduceFlashes, on => Settings.ReduceFlashes = on,
                     "Suaviza os brilhos da arena e remove o clarão nos personagens quando recebem um golpe." },
-                { "Tempo extra na esquiva", () => YesNo(Settings.ExtraDodgeTime), () => Settings.ExtraDodgeTime = !Settings.ExtraDodgeTime,
+                { "Tempo extra na esquiva", () => Settings.ExtraDodgeTime, on => Settings.ExtraDodgeTime = on,
                     "Desacelera o duelo quando aparece AGORA. A esquiva começa assim que você aperta o botão." },
-                { "Mira automática", () => YesNo(Settings.AutoAim), () => Settings.AutoAim = !Settings.AutoAim,
+                { "Mira automática", () => Settings.AutoAim, on => Settings.AutoAim = on,
                     "Cupcake mira no rival durante o duelo, mesmo quando você ataca com o mouse." },
                 { "Voltar", Return, "As alterações são salvas automaticamente." }
             });
         }
 
-        static string Percent(int level) => $"{level * 10}%";
-        static string YesNo(bool on) => on ? "Sim" : "Não";
-
-        void MenuInput(Controls c)
-        {
-            int prior = hud.Selected;
-            var pick = hud.Select(c);
-            if (hud.Selected != prior || pick != null || c.back) sound.Play(Sfx.Click, .55f);
-            if (pick == null) return;
-            pick();
-            hud.Refresh();
-        }
-
         void OnApplicationFocus(bool focused)
         {
-            if (!focused && Mode == ScreenMode.Match && !Combat.Fight.Won && !Combat.Fight.Lost)
+            if (focused) return;
+            Rumble.Stop();
+            if (Mode == ScreenMode.Match && !Combat.Fight.Won && !Combat.Fight.Lost)
                 Pause();
         }
 
         void OnEnable() => input.Enable();
-        void OnDisable() => input.Disable();
+
+        void OnDisable()
+        {
+            input.Disable();
+            Rumble?.Stop();
+        }
 
         void Update() => Advance(input.Read(Mode is ScreenMode.City or ScreenMode.Match),
             Mathf.Min(.075f, Time.unscaledDeltaTime));
 
         public void Advance(Controls c, float dt)
         {
+            if (Mode is not (ScreenMode.City or ScreenMode.Match)) c = c.InMenus;
+            Rumble.Tick(dt, Mode == ScreenMode.Match);
             // Options opened from the title cover no game, so the title's mix keeps playing under them.
             bool title = Mode == ScreenMode.Title || (Mode is ScreenMode.Options or ScreenMode.Accessibility && resume == ScreenMode.Title);
             bool paused = !title && Mode is ScreenMode.Pause or ScreenMode.Options or ScreenMode.Accessibility;
             float distance = title || Mode is ScreenMode.Ship or ScreenMode.Credits ? 0 : Mathf.Max(0, 28 - City.Position.x);
-            sound.Mix(Mode == ScreenMode.Match || (paused && resume == ScreenMode.Match && Combat.Fight != null), paused, distance, dt);
+            sound.Mix(Mode == ScreenMode.Match || (paused && resume == ScreenMode.Match && Combat.Fight != null), paused, distance, Combat.Peril, dt);
             if (Mode is ScreenMode.City or ScreenMode.Match && (c.back || hud.PausePressed(c)))
             {
                 if (Mode == ScreenMode.Match && (Combat.Fight.Won || Combat.Fight.Lost)) Result();
-                else Pause();
+                else
+                {
+                    Pause();
+                    sound.Play(Tap.Confirm);
+                }
                 return;
             }
             hud.ResolveClick(ref c, Combat.Fight);
@@ -384,7 +396,7 @@ namespace Mare
                     break;
                 case ScreenMode.Ship: Departure(dt, c); break;
                 default:
-                    MenuInput(c);
+                    hud.Select(c, dt);
                     hud.Tick(cam, dt);
                     return;
             }

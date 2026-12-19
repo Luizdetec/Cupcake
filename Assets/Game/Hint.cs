@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace Mare
 {
-    public enum Verb { Move, Choose, Confirm, Back, Talk, Jump, Dodge, Thrust, Spin }
+    public enum Verb { Move, Choose, Confirm, Back, Pause, Talk, Jump, Dodge, Thrust, Spin }
 
     // Text that names a control. It reads in the words of the device the player touched last, every time it is shown.
     public sealed class Hint
@@ -13,7 +13,9 @@ namespace Mare
             [Verb.Move] = ("WASD ou setas", null, "Analógico"),
             [Verb.Choose] = ("W / S", null, "Analógico"),
             [Verb.Confirm] = ("Enter", null, "A"),
-            [Verb.Back] = ("Esc", null, "Start"),
+            // B goes back in menus and conversations, Start pauses play and also goes back.
+            [Verb.Back] = ("Esc", null, "B"),
+            [Verb.Pause] = ("Esc", null, "Start"),
             [Verb.Talk] = ("E", null, "A"),
             [Verb.Jump] = ("Espaço", null, "RB"),
             [Verb.Dodge] = ("Shift ou botão direito", "Shift", "B"),

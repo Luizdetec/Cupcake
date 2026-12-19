@@ -21,4 +21,6 @@ rule "gato comparado fora da tabela: leia o campo do Look (Cats/Look.cs)" '(==|!
 rule "nome de controle escrito no texto: use {Verbo} ou Hint.Key (Hint.cs)" '"[^"]*\b(Shift|WASD|setas|Enter|Esc|Espaço|Start|RB|[Aa]nalógico|botão (direito|esquerdo)|[Cc]lique (direito|esquerdo))\b' 'Hint\.cs'
 # Hint.cs picks the wording, Controls.cs detects the device and the HUD parts that show keys redraw keycaps and mouse icons when it changes.
 rule "UsingPad lido fora do dono: escreva o texto com Hint (Hint.cs)" '\bUsingPad\b' 'Hint\.cs|Controls\.cs|Hud/(PortHud|BattleHud|ActionCue)\.cs'
+# Rumble in Controls.cs starts and stops the gamepad's motors. A motor driven anywhere else keeps buzzing through a pause or with reduced motion.
+rule "motor do controle acionado fora do dono: use Rumble (Controls.cs)" '\b(SetMotorSpeeds|ResetHaptics|PauseHaptics|ResumeHaptics)\b' 'Controls\.cs'
 exit $status

@@ -4,13 +4,53 @@ using static Mare.Ink;
 
 namespace Mare
 {
+    // The kinds of blow that land differently. Weight (light or strong) is the other half of how a blow lands.
+    enum Blow { Plain, Blocked, Spin, Counter, Hurt }
+
+    // How one blow lands: what it sounds like, its colour and sparks, how hard the struck cat flashes and leans,
+    // the camera kick and zoom, the hit-stop hold and the gamepad pulse.
+    struct Impact
+    {
+        public Sfx Sound;
+        public Color Tint;
+        public int Sparks;
+        public float Spread, Flash, Lean, Kick, Zoom, Hold;
+        public bool Heavy, Parry;
+        public Pulse Rumble;
+    }
+
     public sealed class Swordplay
     {
         const float Tick = 1f / 60;
+        // A hit of this much damage or more lands strong. Below this share of her health Cupcake is in peril.
+        const int StrongDamage = 15;
+        const float PerilShare = .25f;
+        static readonly Pulse Graze = new(.12f, .28f, .09f);
+        static readonly Impact Light = new()
+        {
+            Sound = Sfx.Hit, Tint = Mint, Sparks = 12, Spread = .84f,
+            Flash = .31f, Lean = .079f, Kick = .047f, Zoom = .043f, Hold = .019f
+        };
+        static readonly Impact Strong = new()
+        {
+            Sound = Sfx.Heavy, Tint = Gold, Sparks = 22, Spread = 1.3f, Heavy = true,
+            Flash = .46f, Lean = .21f, Kick = .126f, Zoom = .16f, Hold = .049f, Rumble = new(.32f, .6f, .14f)
+        };
+        // A kind changes only what sets it apart from the weight it lands with. A new kind of blow is one new row.
+        static readonly Dictionary<Blow, System.Func<Impact, Impact>> Kinds = new()
+        {
+            [Blow.Plain] = blow => blow,
+            [Blow.Blocked] = blow => { blow.Sound = Sfx.Guard; blow.Parry = true; blow.Flash = .08f; blow.Lean = .025f; blow.Kick = .015f; return blow; },
+            [Blow.Spin] = blow => { blow.Kick = .21f; blow.Zoom = .32f; blow.Hold = .066f; return blow; },
+            [Blow.Counter] = blow => { blow.Sound = Sfx.Riposte; blow.Kick = .175f; blow.Hold = .066f; return blow; },
+            [Blow.Hurt] = blow => { blow.Sound = Sfx.Harm; blow.Tint = Coral; blow.Flash = .54f; blow.Lean = .13f; blow.Rumble = new(.6f, .35f, .32f); return blow; }
+        };
+
         readonly CatRig hero;
         readonly Dictionary<Cat, CatRig> opponents = new();
         readonly Hud hud;
         readonly Soundtrack sound;
+        readonly Rumble rumble;
         readonly CombatInk ink;
         readonly Settings settings;
         readonly TrailRenderer blade;
@@ -55,10 +95,11 @@ namespace Mare
         public float Zoom { get; private set; }
         public float VictoryPose => Fight.Won ? Mathf.SmoothStep(0, 1, (finalPose - .30f) / .42f) : 0;
         public bool Over => finalPose > 1.12f;
+        public bool Peril => Fight != null && !Fight.Won && !Fight.Lost && Fight.Hero.Hp < Fight.Hero.MaxHp * PerilShare;
 
-        public Swordplay(Transform root, CatRig actor, CombatInk effects, Soundtrack audio, Hud view, Settings options)
+        public Swordplay(Transform root, CatRig actor, CombatInk effects, Soundtrack audio, Rumble pad, Hud view, Settings options)
         {
-            hero = actor; hud = view; sound = audio; ink = effects; settings = options;
+            hero = actor; hud = view; sound = audio; rumble = pad; ink = effects; settings = options;
             blade = ink.Trail(hero.Tip, Mint, .36f);
             foreach (var rival in Rivals.All)
             {
@@ -148,6 +189,7 @@ namespace Mare
                     ink.Wave(Center + from.XZ(.13f), Mint, 2.2f);
                     ink.Spray(Center + from.XZ(.75f), Mint, 21, 1.18f);
                     hud.Notify("Esquiva perfeita", Mint, .94f);
+                    rumble.Play(Graze);
                     beat = .31f;
                     Zoom = .32f;
                     break;
@@ -156,27 +198,29 @@ namespace Mare
                     bool hurt = cue == Cue.Harm;
                     if (hurt && Rival.WonByDodge && Fight.Hero.Hp > 0)
                         hud.Notify("Esquive no AGORA", Gold, 1.3f);
-                    bool strong = damage >= 15;
-                    var color = hurt ? Coral : strong ? Gold : Mint;
-                    bool counter = !hurt && Fight.Hero.Action == Act.Counter;
-                    bool block = !hurt && damage == 2 && Fight.Guarded && Fight.Rival.Hp > 0;
-                    bool finish = !hurt && Fight.Hero.Action == Act.Spin;
-                    sound.Play(hurt ? Sfx.Harm : counter ? Sfx.Riposte : block ? Sfx.Guard : strong ? Sfx.Heavy : Sfx.Hit, .79f);
-                    hud.Number(point - Vector3.up, damage, hurt, direction.x, block);
-                    if (block) ink.Parry(point, direction.XZ());
+                    var kind = hurt ? Blow.Hurt
+                        : Fight.Hero.Action == Act.Spin ? Blow.Spin
+                        : Fight.Hero.Action == Act.Counter ? Blow.Counter
+                        : damage == 2 && Fight.Guarded && Fight.Rival.Hp > 0 ? Blow.Blocked
+                        : Blow.Plain;
+                    var blow = Kinds[kind](damage >= StrongDamage ? Strong : Light);
+                    sound.Play(blow.Sound, .79f);
+                    hud.Number(point - Vector3.up, damage, hurt, direction.x, blow.Parry);
+                    if (blow.Parry) ink.Parry(point, direction.XZ());
                     else
                     {
-                        ink.Strike(Center + from.XZ(), Center + to.XZ(), color, strong, Fight.Combo % 2 == 1);
-                        ink.Spray(point, color, strong ? 22 : 12, strong ? 1.3f : .84f);
+                        ink.Strike(Center + from.XZ(), Center + to.XZ(), blow.Tint, blow.Heavy, Fight.Combo % 2 == 1);
+                        ink.Spray(point, blow.Tint, blow.Sparks, blow.Spread);
                     }
-                    if (strong) ink.Wave(Center + to.XZ(.12f), color, 1.38f);
-                    if (hurt) { heroFlash = .54f; leanHero = direction * .13f; }
-                    else { enemyFlash = block ? .08f : strong ? .46f : .31f; leanFoe = direction * (block ? .025f : strong ? .21f : .079f); }
+                    if (blow.Heavy) ink.Wave(Center + to.XZ(.12f), blow.Tint, 1.38f);
+                    if (hurt) { heroFlash = blow.Flash; leanHero = direction * blow.Lean; }
+                    else { enemyFlash = blow.Flash; leanFoe = direction * blow.Lean; }
+                    rumble.Play(blow.Rumble);
                     sinceHit = 0;
                     kickDirection = (direction.XZ(.37f) + Vector3.up * (direction.y * .42f)).normalized;
-                    kick = block ? .015f : finish ? .21f : counter ? .175f : strong ? .126f : .047f;
-                    Zoom = finish ? .32f : strong ? .16f : .043f;
-                    held = finish || counter ? .066f : strong ? .049f : .019f;
+                    kick = blow.Kick;
+                    Zoom = blow.Zoom;
+                    held = blow.Hold;
                     if (!hurt && Fight.Rival.Hp == 0)
                     {
                         winningCut = Fight.Hero.Action;
@@ -261,7 +305,7 @@ namespace Mare
                 Mathf.MoveTowards(Focus, beat > .12f ? 1 : 0, dt * (beat > .12f ? 10 : 3.2f));
             Animate(hero, Fight.Hero, oldHero, leanHero, heroFlash, motion, Rival.Armed, blade);
             Animate(opponent, Fight.Rival, oldRival, leanFoe, enemyFlash, motion, true, enemyBlade);
-            hud.Battle(Fight, Rival, dt, VictoryPose);
+            hud.Battle(Fight, Rival, dt, VictoryPose, Peril);
         }
 
         void Animate(CatRig actor, Fighter fighter, PoseSample previous, Vector2 recoil, float flash, float dt, bool armed, TrailRenderer trail)

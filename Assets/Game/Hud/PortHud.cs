@@ -10,9 +10,13 @@ namespace Mare
     sealed class PortHud
     {
         static readonly Hint Crate = "<color=#FFC369>{Jump}</color>   Salte no caixote baixo e nos toldos até o mapa.";
+        // The purse waits for the screen to settle, then counts to the new sum with a tick every CoinTick, grows while it counts
+        // and swells as it lands. A new mission swells the quest card. A swell lasts Swell seconds.
+        const float CountDelay = .35f, CountTime = 1.1f, CoinTick = .06f, Swell = .37f, PurseSwell = .22f, PurseCounting = .08f, QuestSwell = .06f;
 
         readonly Settings settings;
-        readonly RectTransform compass, destination, prompt, districtName, exploreBar, route, arrow, dashMeter, mouseKey;
+        readonly Soundtrack sound;
+        readonly RectTransform quest, compass, destination, prompt, districtName, exploreBar, route, arrow, dashMeter, mouseKey;
         readonly Text chapterTitle, distanceLabel, objective, money, maps, location, routeLabel, use, action, exploreKeys;
         readonly Text pauseKey, jumpKey, dashKey, dashLabel;
         readonly Image dashCharge;
@@ -20,17 +24,18 @@ namespace Mare
         readonly CanvasGroup districtFade;
         // What the layer last drew. Forget clears it, so the next frame redraws everything as on a first visit.
         Vector3 lastPortPosition;
-        int routeSide, lastDistance, lastMoney, lastMaps;
+        int routeSide, lastDistance, lastMoney, lastMaps, countFrom;
         bool atDestination, nearCrate, portGamepad, walked;
-        float lastDashReady, areaClock, lootPulse;
+        float lastDashReady, areaClock, lootPulse, questPulse, pursePulse, counting;
         string areaName;
         Chapter lastStage;
 
-        public PortHud(Kit kit, RectTransform field, Settings options)
+        public PortHud(Kit kit, RectTransform field, Settings options, Soundtrack audio)
         {
             settings = options;
+            sound = audio;
             var heavy = kit.Heavy;
-            var quest = Node(field, "Missão", NW, 268, -70, 488, 92);
+            quest = Node(field, "Missão", NW, 268, -70, 488, 92);
             Art(quest, kit.Cut(1280, 768, 768, 256), Center, 21, -9, 454, 114);
             var compassCase = Art(quest, kit.Bezel, Left, 44, 0, 92, 92).rectTransform;
             Art(compassCase, kit.Icon(0), Center, 0, 0, 76, 76);
@@ -73,7 +78,7 @@ namespace Mare
             exploreKeys.supportRichText = true;
 
             var pauseCap = Art(field, kit.Keycap, NE, -54, -100, 54, 27, Navy);
-            pauseKey = Label(pauseCap.rectTransform, Center, 0, 1, 54, 27, 16, Paper, Hint.Key(Verb.Back, false), heavy);
+            pauseKey = Label(pauseCap.rectTransform, Center, 0, 1, 54, 27, 16, Paper, Hint.Key(Verb.Pause, false), heavy);
             dashMeter = kit.Panel(field, new Vector2(1, 0), -219, 54, 390, 62);
             var jumpCap = Art(dashMeter, kit.Keycap, Center, -132, 0, 80, 34, Paper);
             jumpKey = Label(jumpCap.rectTransform, Center, 0, 1, 76, 34, 18, Navy, Hint.Key(Verb.Jump, false), heavy);
@@ -122,6 +127,7 @@ namespace Mare
             var goal = city.Goal(stage);
             if (newStage)
             {
+                if (!first && !settings.ReduceMotion) questPulse = Swell;
                 lastStage = stage;
                 walked = false;
                 Fit(objective, step.Mission);
@@ -129,6 +135,7 @@ namespace Mare
             }
             if (newStage || arrived != atDestination)
             {
+                if (arrived && !atDestination && !newStage) sound.Play(Sfx.Plink, .3f);
                 atDestination = arrived;
                 chapterTitle.color = arrived ? Mint : Gold;
                 Fit(chapterTitle, arrived ? "VOCÊ CHEGOU" : step.Banner);
@@ -187,7 +194,12 @@ namespace Mare
 
             walked |= city.Velocity.sqrMagnitude > .25f;
             PortControls(city, near, first);
-            if (coins != lastMoney) { lastMoney = coins; money.text = coins.ToString(); }
+            Purse(coins, dt);
+            if (questPulse > 0)
+            {
+                questPulse = settings.ReduceMotion ? 0 : Mathf.Max(0, questPulse - dt);
+                quest.localScale = Vector3.one * (1 + QuestSwell * Mathf.Sin(questPulse * Mathf.PI / Swell));
+            }
             if (city.Pages != lastMaps)
             {
                 if (lastMaps >= 0 && city.Pages > lastMaps && !settings.ReduceMotion) lootPulse = .37f;
@@ -204,13 +216,41 @@ namespace Mare
             }
         }
 
+        // A first look shows the sum as it is. A change counts there from what the purse showed.
+        void Purse(int coins, float dt)
+        {
+            if (coins != lastMoney)
+            {
+                bool first = lastMoney < 0;
+                countFrom = first ? coins : int.Parse(money.text);
+                counting = first ? CountTime : -CountDelay;
+                lastMoney = coins;
+                if (first) money.text = coins.ToString();
+            }
+            pursePulse = settings.ReduceMotion ? 0 : Mathf.Max(0, pursePulse - dt);
+            if (counting < CountTime)
+            {
+                float before = counting;
+                counting += dt;
+                if (counting > 0 && counting < CountTime && Mathf.FloorToInt(counting / CoinTick) > Mathf.FloorToInt(Mathf.Max(0, before) / CoinTick))
+                    sound.Play(Tap.Coin);
+                float t = Mathf.Clamp01(counting / CountTime);
+                money.text = Mathf.RoundToInt(Mathf.Lerp(countFrom, coins, 1 - Mathf.Pow(1 - t, 3))).ToString();
+                if (t >= 1 && !settings.ReduceMotion) pursePulse = Swell;
+            }
+            bool rolling = counting > 0 && counting < CountTime;
+            money.color = rolling ? Gold : Paper;
+            money.rectTransform.localScale = settings.ReduceMotion ? Vector3.one :
+                Vector3.one * (1 + PurseSwell * Mathf.Sin(pursePulse * Mathf.PI / Swell) + (rolling ? PurseCounting : 0));
+        }
+
         void PortControls(Promenade city, string near, bool first)
         {
             if (first || portGamepad != Controls.UsingPad)
             {
                 portGamepad = Controls.UsingPad;
                 use.text = Hint.Key(Verb.Talk, portGamepad);
-                pauseKey.text = Hint.Key(Verb.Back, portGamepad);
+                pauseKey.text = Hint.Key(Verb.Pause, portGamepad);
                 jumpKey.text = Hint.Key(Verb.Jump, portGamepad);
                 dashKey.text = Hint.Key(Verb.Dodge, portGamepad);
                 mouseKey.gameObject.SetActive(!portGamepad);

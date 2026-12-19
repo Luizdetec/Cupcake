@@ -47,7 +47,7 @@ void Talk()
     Frame();
     Use();
     Check(game.Mode == Mode.Talk, $"Sem diálogo em {game.Stage}, posição {game.City.Position}");
-    for (int i = 0; i < 9 && game.Mode == Mode.Talk; i++) Use();
+    for (int i = 0; i < 30 && game.Mode == Mode.Talk; i++) Use();
 }
 
 void Win()

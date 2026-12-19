@@ -14,10 +14,14 @@ namespace Mare
             public RectTransform hit;
             public Image ribbon;
             public Text label;
-            public float focus;
+            public float focus, pulse;
         }
 
+        // A held direction steps once, waits RepeatDelay, then steps every RepeatEvery. A changed value swells for ValuePulse.
+        const float RepeatDelay = .35f, RepeatEvery = .09f, ValuePulse = .26f, PulseSwell = .14f;
+
         readonly Settings settings;
+        readonly Soundtrack sound;
         readonly Sprite sel, idle;
         readonly RectTransform sheet, menu, plaque;
         readonly CanvasGroup menuFade;
@@ -27,14 +31,15 @@ namespace Mare
         Menu current;
         int size;
         // A click aimed at the screen this menu replaced must not pick one of its rows.
-        float opening, settle;
+        float opening, settle, holding;
         Vector2 mouse;
-        public int Selected => current.Selected;
+        Vector2Int held;
         public bool Visible => menu.gameObject.activeSelf;
 
-        public MenuPanel(Kit kit, RectTransform canvas, Settings options)
+        public MenuPanel(Kit kit, RectTransform canvas, Settings options, Soundtrack audio)
         {
             settings = options;
+            sound = audio;
             sel = kit.Sel;
             idle = kit.Idle;
             sheet = Layer(canvas, "Véu");
@@ -105,13 +110,15 @@ namespace Mare
                 row.ribbon.rectTransform.sizeDelta = new Vector2(cover ? 446 : 507, 72);
             }
             Refresh();
+            foreach (var row in rows) row.pulse = 0;
+            held = Vector2Int.zero;
             opening = settings.ReduceMotion ? 0 : .2f;
             settle = .25f;
             Highlight(0);
         }
 
         // Rereads the labels after a pick, so a value row shows its new value.
-        public void Refresh()
+        void Refresh()
         {
             if (!Visible) return;
             for (int i = 0; i < size; i++)
@@ -140,18 +147,45 @@ namespace Mare
                 var row = rows[i];
                 bool active = i == current.Selected;
                 row.focus = Mathf.MoveTowards(row.focus, active ? 1 : 0, dt * 9);
+                row.pulse = Mathf.Max(0, row.pulse - dt);
                 row.ribbon.sprite = active ? sel : idle;
                 row.label.color = active ? Navy : Paper;
                 row.ribbon.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (.955f + row.focus * .063f);
+                row.hit.localScale = settings.ReduceMotion ? Vector3.one :
+                    Vector3.one * (1 + PulseSwell * Mathf.Sin(Mathf.PI * row.pulse / ValuePulse));
             }
         }
 
-        // What the input asks of the open menu: the picked item's action, the menu's back action, or nothing.
-        public System.Action Select(Controls c)
+        // The direction pressed this frame, or the one still held long enough to repeat. Holding without a fresh press never starts a run.
+        Vector2Int Steer(Controls c, float dt)
         {
-            ref int selected = ref current.Selected;
-            if (c.next) selected = (selected + 1) % size;
-            if (c.previous) selected = (selected + size - 1) % size;
+            var press = new Vector2Int((c.right ? 1 : 0) - (c.left ? 1 : 0), (c.previous ? 1 : 0) - (c.next ? 1 : 0));
+            var hold = Mathf.Abs(c.move.x) > Mathf.Abs(c.move.y)
+                ? new Vector2Int(Mathf.Abs(c.move.x) > .5f ? (int)Mathf.Sign(c.move.x) : 0, 0)
+                : new Vector2Int(0, Mathf.Abs(c.move.y) > .5f ? (int)Mathf.Sign(c.move.y) : 0);
+            if (press != Vector2Int.zero)
+            {
+                held = press;
+                holding = 0;
+                return press;
+            }
+            if (hold != held) held = Vector2Int.zero;
+            if (held == Vector2Int.zero) return held;
+            holding += dt;
+            if (holding < RepeatDelay) return Vector2Int.zero;
+            holding -= RepeatEvery;
+            return held;
+        }
+
+        // Moves, steps a value, picks or goes back as the input asks, and answers with a sound after the change, so a volume preview plays at the new level.
+        public void Select(Controls c, float dt)
+        {
+            var open = current;
+            ref int selected = ref open.Selected;
+            int before = selected;
+            var step = Steer(c, dt);
+            bool fresh = holding == 0;
+            if (step.y != 0) selected = (selected - step.y + size) % size;
             bool clicked = false;
             if (mouse != c.pointer || c.click)
             {
@@ -164,9 +198,34 @@ namespace Mare
                     break;
                 }
             }
+            var item = open.Items[selected];
+            System.Action act = null;
+            Tap? tap = selected != before ? Tap.Move : null;
+            if (c.back)
+            {
+                act = open.Back;
+                if (act != null) tap = Tap.Back;
+            }
+            else if (c.use || clicked)
+            {
+                act = item.Pick;
+                tap = Tap.Confirm;
+            }
+            else if (step.x != 0 && item.Step != null)
+            {
+                act = () => item.Step(step.x);
+                tap = fresh ? Tap.Limit : null;
+            }
+            string was = item.Label;
+            act?.Invoke();
+            if (current == open && item.Value != null && item.Label != was)
+            {
+                tap = Tap.Change;
+                rows[selected].pulse = ValuePulse;
+            }
+            if (tap != null) sound.Play(tap.Value);
+            if (current == open) Refresh();
             Highlight(0);
-            if (c.back && current.Back != null) return current.Back;
-            return c.use || clicked ? current.Items[selected].Pick : null;
         }
     }
 }

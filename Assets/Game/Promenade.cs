@@ -6,6 +6,8 @@ namespace Mare
     public sealed class Promenade
     {
         const float DashCooldown = .51f;
+        // Each chart piece rings the next note of a major scale: do, re, mi, fa, sol.
+        static readonly float[] ChartNotes = { 1, 1.122f, 1.26f, 1.335f, 1.498f };
         readonly struct Ledge
         {
             public readonly Rect bounds;
@@ -337,7 +339,7 @@ namespace Mare
                 if (!item.gameObject.activeSelf || Vector3.Distance(item.position, Position + Vector3.up * .72f) > .79f) continue;
                 item.gameObject.SetActive(false);
                 Pages++;
-                sound.Play(Sfx.Pickup);
+                sound.Play(Sfx.Pickup, 1, ChartNotes[Mathf.Min(Pages, ChartNotes.Length) - 1]);
                 ink.Spray(item.position, Ink.Gold, 21, 1.1f);
                 hud.Notify(Pages == Progress.Pieces ? "Carta náutica completa!" : $"Pedaço de mapa   {Pages}/{Progress.Pieces}", Ink.Gold);
                 return 1 << i;
