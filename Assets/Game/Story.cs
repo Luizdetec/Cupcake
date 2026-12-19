@@ -10,9 +10,10 @@ namespace Mare
     public readonly struct Line
     {
         public readonly int Face;
-        public readonly string Who, Text;
+        public readonly string Who;
+        public readonly Hint Text;
         public readonly bool ByHero;
-        public Line(int face, string who, string text, bool byHero = false)
+        public Line(int face, string who, Hint text, bool byHero = false)
         {
             Face = face;
             Who = who;
@@ -40,8 +41,7 @@ namespace Mare
         public string Mission;
         public string Banner;
         public Landmark Goal;
-        // Built when the conversation starts, so key names follow the device in use.
-        public Func<Line[]> Talk;
+        public Line[] Talk;
         public Vector3 Spawn;
         public Rival Duel;
         public string Victory;
@@ -55,7 +55,7 @@ namespace Mare
         const string Tournament = "O TORNEIO DAS NOVE VIDAS";
 
         static Line Cupcake(string text, int face = 0) => new(face, "Cupcake", text, true);
-        static Line Bruma(string text) => new(1, "Mestra Bruma", text);
+        static Line Bruma(Hint text) => new(1, "Mestra Bruma", text);
         static Line Captain(string text) => new(2, "Capitão Bento", text);
         static Line Tito(string text) => new(3, "Tito, o barqueiro", text);
 
@@ -103,7 +103,7 @@ namespace Mare
         {
             Mission = "Embarque no fim do píer", Banner = "A SARDINHA", Goal = Pier,
             Spawn = new Vector3(28, 0, .2f),
-            Talk = () => new[] { Cupcake("Passei a vida inteira vendo os barcos sumirem daqui. Hoje é a minha vez.") }
+            Talk = new[] { Cupcake("Passei a vida inteira vendo os barcos sumirem daqui. Hoje é a minha vez.") }
         };
 
         static readonly Dictionary<Chapter, Step> steps = Complete(new Dictionary<Chapter, Step>
@@ -112,7 +112,7 @@ namespace Mare
             {
                 Mission = "Fale com Tito no cais", Banner = Tournament, Goal = Townsfolk[Person.Tito],
                 Spawn = new Vector3(22, 0, -1), WalkHint = true,
-                Talk = () => new[]{
+                Talk = new[]{
                     Cupcake("Quanto pela Sardinha hoje, Tito? Tenho doze coroas e uma bússola que aponta pra padaria."),
                     Tito("As mesmas novecentas de ontem. Mas olha o cartaz do torneio, ali na praça. A bolsa da campeã dá certinho."),
                     Cupcake("Novecentas! Vou pedir emprestada a caneta da peixaria. A espada eu resolvo depois.",9),
@@ -123,7 +123,7 @@ namespace Mare
             {
                 Mission = "Inscreva-se com Bento na praça", Banner = Tournament, Goal = Townsfolk[Person.Bento],
                 Spawn = new Vector3(3, 0, .4f),
-                Talk = () => new[]{
+                Talk = new[]{
                     Captain("Nome, escola de esgrima e endereço para entrega do prêmio."),
                     Cupcake("Cupcake. Aprendi a me virar na rua. Moro na terceira chaminé depois da peixaria."),
                     Captain("Ótimo endereço. Bate sol até as quatro. E a espada?"),
@@ -136,12 +136,10 @@ namespace Mare
                 Mission = "Encontre Bruma no pátio", Banner = Tournament, Goal = Townsfolk[Person.Bruma],
                 Spawn = new Vector3(-16, 0, .3f), Duel = Rivals.DodgeLesson,
                 Victory = "Bruma entrega seu sabre de treino. Fale com ela para aprender os primeiros cortes.",
-                Talk = () => new[]{
+                Talk = new[]{
                     Bruma("Vi você escapar de três peixeiros com um linguado na boca. Quero ver se escapa de mim."),
                     Cupcake("Dois peixeiros. O terceiro era o dono do prato.",9),
-                    Bruma(Controls.UsingPad
-                        ? "Solte o analógico e me deixe chegar perto. Quando aparecer AGORA, aperte B uma vez. Quero ver o fio passar raspando."
-                        : "Fique parada e me deixe chegar perto. Quando aparecer AGORA, aperte Shift ou clique com o botão direito uma vez.")
+                    Bruma(Hint.HoldStill)
                 }
             },
             [Chapter.Blade] = new()
@@ -149,12 +147,10 @@ namespace Mare
                 Mission = "Aprenda a atacar com Bruma", Banner = Tournament, Goal = Townsfolk[Person.Bruma],
                 Spawn = new Vector3(-16, 0, .3f), Duel = Rivals.BladeLesson,
                 Victory = "Você aprendeu os cortes automáticos, a Estocada e o Giro de Maré. Bento espera na praça.",
-                Talk = () => new[]{
+                Talk = new[]{
                     new Line(11,"Mestra Bruma","Nem um bigode a menos. Pegue meu sabre. Chegue perto e os cortes saem sozinhos. Pode continuar se movendo."),
-                    Bruma(Controls.UsingPad
-                        ? "Aperte X logo depois de um corte para emendar a Estocada. Depois de uma esquiva perfeita, X vira contra-ataque."
-                        : "Logo depois de um corte, aperte J ou clique com o botão esquerdo para a Estocada. Após uma esquiva perfeita, use o mesmo comando para contra-atacar."),
-                    Bruma(Controls.UsingPad?"Com a barra cheia, Y faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.":"Com a barra cheia, K faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.")
+                    Bruma(Hint.ThrustLesson),
+                    Bruma("Com a barra cheia, {Spin} faz o Giro de Maré. Quero ver pelo menos uma técnica antes de deixar você entrar no torneio.")
                 }
             },
             [Chapter.Quarter] = new()
@@ -162,7 +158,7 @@ namespace Mare
                 Mission = "Volte à praça para as quartas", Banner = Tournament, Goal = Townsfolk[Person.Bento],
                 Spawn = new Vector3(3, 0, .4f), Duel = Rivals.Lila,
                 Victory = "Lila pede uma revanche para depois da soneca. Balu, o padeiro, já está na praça.",
-                Talk = () => new[]{
+                Talk = new[]{
                     Captain("Primeiro duelo, contra Lila! A última vez que alguém a viu parada foi quando achou uma caixa do tamanho exato."),
                     new Line(4,"Lila, a Veloz","Coube até a cauda. Você também teria ficado lá."),
                     Cupcake("Reconheço esses passos. Você vai saltar de lado assim que errar a estocada.",10)
@@ -173,7 +169,7 @@ namespace Mare
                 Mission = "Dispute a semifinal na praça", Banner = Tournament, Goal = Townsfolk[Person.Bento],
                 Spawn = new Vector3(3, 0, .4f), Duel = Rivals.Balu,
                 Victory = "A praça inteira mia seu nome. Bento desce da tribuna e desembainha o sabre.",
-                Talk = () => new[]{
+                Talk = new[]{
                     new Line(5,"Balu do Forno","Tem doze pães no meu forno. Se queimar um, vou descontar do prêmio."),
                     Cupcake("O pão da ponta vai queimar. Eu durmo em cima da sua chaminé, Balu."),
                     new Line(5,"Balu do Forno","Então já sabe o barulho que eu faço antes de girar. Ouça bem.")
@@ -184,7 +180,7 @@ namespace Mare
                 Mission = "Enfrente Bento na final", Banner = Tournament, Goal = Townsfolk[Person.Bento],
                 Spawn = new Vector3(3, 0, .4f), Duel = Rivals.Bento,
                 Victory = "Campeã das Nove Vidas! Você recebeu 900 coroas. Já pode comprar a Sardinha.",
-                Talk = () => new[]{
+                Talk = new[]{
                     Captain("A final é comigo, Cupcake. O último que me venceu hoje dorme na minha cadeira."),
                     Cupcake("E quem foi?"),
                     new Line(12,"Capitão Bento","Meu filho de três meses. Em guarda!"),
@@ -195,7 +191,7 @@ namespace Mare
             {
                 Mission = "Compre o barco de Tito no cais", Banner = Tournament, Goal = Townsfolk[Person.Tito],
                 Spawn = new Vector3(6, 0, -.7f), Money = 912, Notice = "A Sardinha é sua!",
-                Talk = () => new[]{
+                Talk = new[]{
                     Tito("Novecentas coroas, contadinhas. A Sardinha é sua. Onde quer que eu escreva seu endereço no registro?"),
                     Cupcake("Escreve aí. Onde a Sardinha estiver."),
                     Tito("Vou escrever a lápis. Nunca se sabe com o vento. Ela te espera na ponta do píer.")

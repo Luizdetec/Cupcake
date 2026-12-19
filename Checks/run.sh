@@ -20,7 +20,7 @@ unity command editor.playmode start >/dev/null; ready
 unity command job wait -- --condition '{"member":"UnityEngine.Time.frameCount","op":"changed"}' --timeout 15 >/dev/null || fail "o jogo não avança"
 
 status=0
-for check in Combat Motion Juice Chapter; do
+for check in Combat Motion Juice Menus Chapter; do
     if out=$(unity command script eval --file "Checks/$check.cs" --result-only -- --timeout 240 2>&1); then
         echo "ok      $check"
     else

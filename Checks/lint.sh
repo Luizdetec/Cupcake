@@ -15,4 +15,8 @@ rule "PlayerPrefs fora do dono: use Settings (Settings.cs) ou Progress (Progress
 rule "duelo escolhido por número: leia o campo do Rival (Rival.cs)" '\b[Rr]ound\b *(==|!=|<=|>=|<|>|switch\b)' '^$'
 # What differs per chapter step lives in the Story.cs table. Comparing or switching on a Chapter elsewhere brings back the scattered switches.
 rule "capítulo comparado fora da tabela: leia o campo do Step (Story.cs)" '(==|!=|<|>|\b(is|or|and|not|case))\s*Chapter\.[A-Z]|Chapter\.[A-Z]\w*\s*(==|!=|<|>|=>|\b(or|and)\b)' 'Story\.cs'
+# Control names live in the Hint.cs table. A name typed into a sentence keeps the old key after a rebinding.
+rule "nome de controle escrito no texto: use {Verbo} ou Hint.Key (Hint.cs)" '"[^"]*\b(Shift|WASD|setas|Enter|Esc|Espaço|Start|RB|[Aa]nalógico|botão (direito|esquerdo)|[Cc]lique (direito|esquerdo))\b' 'Hint\.cs'
+# Hint.cs picks the wording, Controls.cs detects the device and Hud.cs redraws keycaps and mouse icons when it changes.
+rule "UsingPad lido fora do dono: escreva o texto com Hint (Hint.cs)" '\bUsingPad\b' 'Hint\.cs|Controls\.cs|Hud\.cs'
 exit $status

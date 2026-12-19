@@ -7,9 +7,13 @@ namespace Mare
     public sealed class CupcakeGame : MonoBehaviour
     {
         public enum ScreenMode { Title, NewGame, Sparring, City, Talk, Match, Result, Pause, Options, Ship, Credits, Accessibility }
-        const string Choose = "W / S    Escolher          Enter    Confirmar          Esc    Voltar";
+        static readonly Hint Choose = "{Choose}    Escolher          {Confirm}    Confirmar          {Back}    Voltar",
+            ChooseOnTitle = "{Choose}    Escolher          {Confirm}    Confirmar",
+            CityKeys = "{Move}   Mover       {Jump}   Saltar       {Dodge}   Esquivar       {Talk}   Conversar",
+            DuelKeys = "{Dodge}   Esquivar      {Thrust}   Estocada ou contra-ataque      {Spin}   Giro",
+            LessonKeys = "{Dodge}   Esquivar          {Confirm}   Confirmar          {Back}   Retomar";
         readonly Vector3 dock = new(35, 0, 0);
-        ScreenMode resume, previous;
+        ScreenMode resume;
         readonly GameInput input = new();
         readonly Progress progress = new();
         Hud hud;
@@ -59,8 +63,24 @@ namespace Mare
             free = false;
             Mode = ScreenMode.Title;
             hud.Display(false, false, false, false);
-            hud.Menu("", "", "W / S    Escolher          Enter    Confirmar",
-                progress.HasSave ? new[] { "Continuar", "Arena livre", "Opções", "Novo jogo" } : new[] { "Começar", "Arena livre", "Opções" }, true);
+            var menu = new Menu("", "", ChooseOnTitle, backdrop: Backdrop.Cover)
+            {
+                { progress.HasSave ? "Continuar" : "Começar", () => Load(false) },
+                { "Arena livre", Arena },
+                { "Opções", () => Options(Title) }
+            };
+            if (progress.HasSave) menu.Add("Novo jogo", NewGame);
+            hud.Open(menu);
+        }
+
+        void NewGame()
+        {
+            Mode = ScreenMode.NewGame;
+            hud.Open(new Menu("Novo jogo", "Começar de novo substitui o progresso deste capítulo.", Choose, back: Title)
+            {
+                { "Cancelar", Title },
+                { "Começar de novo", () => Load(true) }
+            });
         }
 
         void Load(bool fresh)
@@ -91,7 +111,7 @@ namespace Mare
             string near = City.Prompt(Stage);
             if (!c.use || near == "") return;
             quest = City.AtGoal(Stage);
-            conversation = quest ? At(Stage).Talk() : City.Nearest.Chatter;
+            conversation = quest ? At(Stage).Talk : City.Nearest.Chatter;
             line = 0;
             Mode = ScreenMode.Talk;
             hud.Display(false, false, true, false);
@@ -140,8 +160,22 @@ namespace Mare
             Combat.End();
             Mode = ScreenMode.Sparring;
             hud.Display(false, false, false, false);
-            hud.Menu("Arena livre", "Treine com qualquer rival. Seu progresso na história fica guardado.", Choose,
-                new[] { Rivals.Lila.Name, Rivals.Balu.Name, Rivals.Bento.Name, "Espada com Bruma", "Aula de esquiva", "Voltar" });
+            hud.Open(new Menu("Arena livre", "Treine com qualquer rival. Seu progresso na história fica guardado.", Choose,
+                back: Title, backdrop: Backdrop.Harbor)
+            {
+                { Rivals.Lila.Name, () => Spar(Rivals.Lila) },
+                { Rivals.Balu.Name, () => Spar(Rivals.Balu) },
+                { Rivals.Bento.Name, () => Spar(Rivals.Bento) },
+                { "Espada com Bruma", () => Spar(Rivals.BladeLesson) },
+                { "Aula de esquiva", () => Spar(Rivals.DodgeLesson) },
+                { "Voltar", Title }
+            });
+        }
+
+        void Spar(Rival rival)
+        {
+            free = true;
+            BeginFight(rival);
         }
 
         void BeginFight(Rival rival)
@@ -165,9 +199,15 @@ namespace Mare
             else if (free) message = $"{Combat.Rival.Name} reconhece sua vitória.";
             // The win already moved the story to the next step.
             else message = At(Stage - 1).Victory;
-            string leave = free ? "Escolher adversário" : "Voltar à cidade";
             hud.Display(false, false, false, false);
-            hud.Menu(name, message, Choose, won && !free ? new[] { "Continuar" } : new[] { won ? "Lutar de novo" : "Tentar de novo", leave });
+            var menu = new Menu(name, message, Choose, back: LeaveFight);
+            if (won && !free) menu.Add("Continuar", LeaveFight);
+            else
+            {
+                menu.Add(won ? "Lutar de novo" : "Tentar de novo", () => BeginFight(Combat.Rival));
+                menu.Add(free ? "Escolher adversário" : "Voltar à cidade", LeaveFight);
+            }
+            hud.Open(menu);
         }
 
         void LeaveFight()
@@ -206,8 +246,13 @@ namespace Mare
             progress.Stage = Chapter.Complete;
             progress.Save();
             Mode = ScreenMode.Credits;
-            hud.Menu("O primeiro horizonte", progress.ChartComplete ? "Cupcake partiu com a carta náutica completa. Fim do capítulo I." : "A Sardinha deixa Porto Ronrom. Fim do capítulo I.",
-                "Cupcake     /     Beta", new[] { "Revisitar o porto", "Arena livre", "Menu principal" });
+            hud.Open(new Menu("O primeiro horizonte", progress.ChartComplete ? "Cupcake partiu com a carta náutica completa. Fim do capítulo I." : "A Sardinha deixa Porto Ronrom. Fim do capítulo I.",
+                "Cupcake     /     Beta", back: Title)
+            {
+                { "Revisitar o porto", () => Walk(new Vector3(26, 0, -1)) },
+                { "Arena livre", Arena },
+                { "Menu principal", Title }
+            });
         }
 
         void Pause()
@@ -218,18 +263,15 @@ namespace Mare
             string guide = !fighting
                 ? At(Stage).Mission + ". Para completar a carta náutica, suba nos caixotes baixos e salte pelos toldos. Procure também no cais."
                 : Combat.Rival.PauseTip;
-            string commands = !fighting ? Controls.UsingPad
-                ? "Analógico   Mover       RB   Saltar       B   Esquivar       A   Conversar"
-                : "WASD ou setas   Mover       Espaço   Saltar       Shift ou botão direito   Esquivar       E   Conversar"
-                : Controls.UsingPad
-                ? "B   Esquivar      X   Estocada ou contra-ataque      Y   Giro"
-                : "Shift ou botão direito   Esquivar      J ou clique esquerdo   Estocada ou contra-ataque      K   Giro";
-            if (fighting && !Combat.Rival.Armed)
-                commands = Controls.UsingPad ? "B   Esquivar          A   Confirmar          Start   Retomar" :
-                    "Shift ou botão direito   Esquivar          Enter   Confirmar          Esc   Retomar";
-            hud.Menu("Pausa", guide, commands,
-                fighting ? new[] { "Retomar", "Reiniciar duelo", "Opções", free ? "Trocar adversário" : "Voltar à cidade", "Menu principal" } :
-                new[] { "Retomar", "Opções", "Menu principal" });
+            var menu = new Menu("Pausa", guide, !fighting ? CityKeys : Combat.Rival.Armed ? DuelKeys : LessonKeys, back: ResumeGame)
+            {
+                { "Retomar", ResumeGame }
+            };
+            if (fighting) menu.Add("Reiniciar duelo", () => BeginFight(Combat.Rival));
+            menu.Add("Opções", () => Options(() => { Mode = resume; Pause(); }));
+            if (fighting) menu.Add(free ? "Trocar adversário" : "Voltar à cidade", LeaveFight);
+            menu.Add("Menu principal", Title);
+            hud.Open(menu);
         }
 
         void ResumeGame()
@@ -238,117 +280,55 @@ namespace Mare
             hud.Display(Mode == ScreenMode.City, Mode == ScreenMode.Match, false, false, transition: false);
         }
 
-        void Options(int choice = 0)
+        void Options(System.Action leave)
         {
-            if (Mode != ScreenMode.Options && Mode != ScreenMode.Accessibility) previous = Mode;
             Mode = ScreenMode.Options;
-            hud.Menu("Opções", "Ajuste o volume ou personalize os avisos, os efeitos e os controles dos duelos em Acessibilidade.", Choose,
-                new[] { $"Música     {Settings.Music * 10}%", $"Efeitos     {Settings.Effects * 10}%",
-                    "Acessibilidade", "Voltar" }, false, choice);
+            Menu options = null;
+            options = new Menu("Opções", "Ajuste o volume ou personalize os avisos, os efeitos e os controles dos duelos em Acessibilidade.", Choose, back: leave)
+            {
+                { "Música", () => Percent(Settings.Music), () => Settings.Music = (Settings.Music + 2) % 12 },
+                { "Efeitos", () => Percent(Settings.Effects), () => Settings.Effects = (Settings.Effects + 2) % 12 },
+                { "Acessibilidade", () => Accessibility(options) },
+                { "Voltar", leave }
+            };
+            hud.Open(options);
         }
 
-        void Accessibility(int choice = 0)
+        void Accessibility(Menu options)
         {
             Mode = ScreenMode.Accessibility;
-            string Option(string label, bool on) => label + (on ? "     Sim" : "     Não");
-            hud.Menu("Acessibilidade", "", Choose, new[] {
-                Option("Alto contraste", Settings.HighContrast),
-                Option("Reduzir movimento", Settings.ReduceMotion),
-                Option("Reduzir clarões", Settings.ReduceFlashes),
-                Option("Tempo extra na esquiva", Settings.ExtraDodgeTime),
-                Option("Mira automática", Settings.AutoAim), "Voltar"
-            }, false, choice);
-            ExplainOption();
-        }
-
-        void ExplainOption()
-        {
-            hud.Describe(hud.Selected switch
+            void Return()
             {
-                0 => "Reforça os contornos no chão, amplia os avisos de combate e escurece o fundo dos textos.",
-                1 => "Desliga os tremores, o zoom dos golpes e os rastros. Os avisos de perigo continuam visíveis.",
-                2 => "Suaviza os brilhos da arena e remove o clarão nos personagens quando recebem um golpe.",
-                3 => "Desacelera o duelo quando aparece AGORA. A esquiva começa assim que você aperta o botão.",
-                4 => "Cupcake mira no rival durante o duelo, mesmo quando você ataca com o mouse.",
-                _ => "As alterações são salvas automaticamente."
+                Mode = ScreenMode.Options;
+                hud.Open(options);
+            }
+            hud.Open(new Menu("Acessibilidade", "", Choose, back: Return)
+            {
+                { "Alto contraste", () => YesNo(Settings.HighContrast), () => Settings.HighContrast = !Settings.HighContrast,
+                    "Reforça os contornos no chão, amplia os avisos de combate e escurece o fundo dos textos." },
+                { "Reduzir movimento", () => YesNo(Settings.ReduceMotion), () => Settings.ReduceMotion = !Settings.ReduceMotion,
+                    "Desliga os tremores, o zoom dos golpes e os rastros. Os avisos de perigo continuam visíveis." },
+                { "Reduzir clarões", () => YesNo(Settings.ReduceFlashes), () => Settings.ReduceFlashes = !Settings.ReduceFlashes,
+                    "Suaviza os brilhos da arena e remove o clarão nos personagens quando recebem um golpe." },
+                { "Tempo extra na esquiva", () => YesNo(Settings.ExtraDodgeTime), () => Settings.ExtraDodgeTime = !Settings.ExtraDodgeTime,
+                    "Desacelera o duelo quando aparece AGORA. A esquiva começa assim que você aperta o botão." },
+                { "Mira automática", () => YesNo(Settings.AutoAim), () => Settings.AutoAim = !Settings.AutoAim,
+                    "Cupcake mira no rival durante o duelo, mesmo quando você ataca com o mouse." },
+                { "Voltar", Return, "As alterações são salvas automaticamente." }
             });
         }
+
+        static string Percent(int level) => $"{level * 10}%";
+        static string YesNo(bool on) => on ? "Sim" : "Não";
 
         void MenuInput(Controls c)
         {
             int prior = hud.Selected;
-            int pick = hud.Select(c);
-            if (Mode == ScreenMode.Accessibility && hud.Selected != prior) ExplainOption();
-            if (hud.Selected != prior || pick >= 0 || c.back) sound.Play(Sfx.Click, .55f);
-            if (pick < 0 && !c.back) return;
-            switch (Mode)
-            {
-                case ScreenMode.Title:
-                    if (pick == 0) Load(false);
-                    if (pick == 1) Arena();
-                    if (pick == 2) Options();
-                    if (pick == 3)
-                    {
-                        Mode = ScreenMode.NewGame;
-                        hud.Menu("Novo jogo", "Começar de novo substitui o progresso deste capítulo.", Choose, new[] { "Cancelar", "Começar de novo" });
-                    }
-                    break;
-                case ScreenMode.NewGame:
-                    if (pick == 1) Load(true); else Title();
-                    break;
-                case ScreenMode.Sparring:
-                    if (c.back || pick == 5) Title();
-                    else { free = true; BeginFight(pick switch { 0 => Rivals.Lila, 1 => Rivals.Balu, 2 => Rivals.Bento, 3 => Rivals.BladeLesson, _ => Rivals.DodgeLesson }); }
-                    break;
-                case ScreenMode.Options:
-                    if (c.back || pick == 3)
-                    {
-                        if (previous == ScreenMode.Title) Title();
-                        else { Mode = resume; Pause(); }
-                    }
-                    else if (pick == 2) Accessibility();
-                    else
-                    {
-                        if (pick == 0) Settings.Music = (Settings.Music + 2) % 12;
-                        else Settings.Effects = (Settings.Effects + 2) % 12;
-                        Options(pick);
-                    }
-                    break;
-                case ScreenMode.Accessibility:
-                    if (c.back || pick == 5)
-                    {
-                        Options(2);
-                    }
-                    else
-                    {
-                        switch (pick)
-                        {
-                            case 0: Settings.HighContrast = !Settings.HighContrast; break;
-                            case 1: Settings.ReduceMotion = !Settings.ReduceMotion; break;
-                            case 2: Settings.ReduceFlashes = !Settings.ReduceFlashes; break;
-                            case 3: Settings.ExtraDodgeTime = !Settings.ExtraDodgeTime; break;
-                            case 4: Settings.AutoAim = !Settings.AutoAim; break;
-                        }
-                        Accessibility(pick);
-                    }
-                    break;
-                case ScreenMode.Pause:
-                    if (c.back || pick == 0) ResumeGame();
-                    else if (resume == ScreenMode.Match && pick == 1) BeginFight(Combat.Rival);
-                    else if (pick == (resume == ScreenMode.Match ? 2 : 1)) Options();
-                    else if (pick == 3) LeaveFight();
-                    else Title();
-                    break;
-                case ScreenMode.Result:
-                    if ((Combat.Fight.Won && !free) || c.back || pick == 1) LeaveFight();
-                    else BeginFight(Combat.Rival);
-                    break;
-                case ScreenMode.Credits:
-                    if (pick == 0) Walk(new Vector3(26, 0, -1));
-                    else if (pick == 1) Arena();
-                    else Title();
-                    break;
-            }
+            var pick = hud.Select(c);
+            if (hud.Selected != prior || pick != null || c.back) sound.Play(Sfx.Click, .55f);
+            if (pick == null) return;
+            pick();
+            hud.Refresh();
         }
 
         void OnApplicationFocus(bool focused)

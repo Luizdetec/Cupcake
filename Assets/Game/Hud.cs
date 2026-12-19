@@ -76,22 +76,34 @@ namespace Mare
         readonly Row[] rows = new Row[6];
         readonly Plate[] plates = new Plate[2];
         readonly Ability[] skills = new Ability[4];
-        readonly string[] pc = { "AUTO", "SHIFT", "J", "K" }, pad = { "AUTO", "B", "X", "Y" };
+        readonly string[] pc = Caps(false), pad = Caps(true);
         readonly Text[] numbers = new Text[10];
         readonly float[] age = new float[10];
         readonly Vector3[] marks = new Vector3[10];
         readonly float[] numberSide = new float[10];
-        int selected, size, last, lastMoney = -1, lastMaps = -1, streak;
+        int size, last, lastMoney = -1, lastMaps = -1, streak;
         float notice, noticeAge, areaClock, fade, opening, clock, speaking, streakPulse, lootPulse;
-        string areaName, keyboardHint, padHint;
+        string areaName;
+        Menu current;
+        Hint spoken, shown;
         int lastDistance = -1;
         Chapter lastStage = (Chapter)(-1);
         bool walked;
         Vector2 mouse;
         Vector2? controlPress;
         Duel duel;
-        public int Selected => selected;
+        public int Selected => current.Selected;
         readonly Settings settings;
+
+        static readonly Hint Crate = "<color=#FFC369>{Jump}</color>   Salte no caixote baixo e nos toldos até o mapa.",
+            Chain = "<color=#FFC369>{Thrust}</color>   Emendar estocada",
+            Flank = "<color=#FFC369>{Thrust}</color>   Atacar pelo flanco",
+            SpinReady = "<color=#FFC369>{Spin}</color>   Giro de Maré carregado",
+            SpinBruma = "Aperte {Spin} para acertar Bruma com o Giro de Maré.",
+            Continue = "{Talk}    Continuar";
+
+        static string[] Caps(bool pad) => new[]
+            { "AUTO", Hint.Key(Verb.Dodge, pad).ToUpperInvariant(), Hint.Key(Verb.Thrust, pad), Hint.Key(Verb.Spin, pad) };
 
         void Restyle()
         {
@@ -184,21 +196,21 @@ namespace Mare
 
             prompt = Art(field, sel, Bottom, 0, 61, 390, 76).rectTransform;
             var interactKey = Art(prompt, keycap, Center, 0, 0, 36, 34, Navy);
-            use = Label(interactKey.rectTransform, Center, 0, 1, 36, 34, 21, Paper, "E", heavy);
+            use = Label(interactKey.rectTransform, Center, 0, 1, 36, 34, 21, Paper, Hint.Key(Verb.Talk, false), heavy);
             action = Label(prompt, Center, 23, 1, 266, 46, 22, Navy, "", heavy);
             exploreBar = Panel(field, Bottom, 0, 57, 588, 60);
             exploreKeys = Label(exploreBar, Center, 0, 0, 524, 44, 21, Paper, "", heavy);
             exploreKeys.supportRichText = true;
 
             var pauseCap = Art(field, keycap, NE, -54, -100, 54, 27, Navy);
-            pauseKey = Label(pauseCap.rectTransform, Center, 0, 1, 54, 27, 16, Paper, "Esc", heavy);
+            pauseKey = Label(pauseCap.rectTransform, Center, 0, 1, 54, 27, 16, Paper, Hint.Key(Verb.Back, false), heavy);
             dashMeter = Panel(field, new Vector2(1, 0), -219, 54, 390, 62);
             var jumpCap = Art(dashMeter, keycap, Center, -132, 0, 80, 34, Paper);
-            jumpKey = Label(jumpCap.rectTransform, Center, 0, 1, 76, 34, 18, Navy, "Espaço", heavy);
+            jumpKey = Label(jumpCap.rectTransform, Center, 0, 1, 76, 34, 18, Navy, Hint.Key(Verb.Jump, false), heavy);
             Label(dashMeter, Center, -53, 0, 72, 36, 19, Paper, "Saltar", heavy);
             Art(dashMeter, sparkle, Center, -8, 0, 11, 16, Gold);
             var dashCap = Art(dashMeter, keycap, Center, 38, 0, 60, 34, Paper);
-            dashKey = Label(dashCap.rectTransform, Center, 0, 1, 56, 34, 18, Navy, "Shift", heavy);
+            dashKey = Label(dashCap.rectTransform, Center, 0, 1, 56, 34, 18, Navy, Hint.Key(Verb.Dodge, false), heavy);
             dashLabel = Label(dashMeter, Center, 139, 3, 84, 34, 19, Paper, "Esquiva", heavy);
             dashCharge = Bar(Art(dashMeter, null, Center, 139, -14, 72, 4, Shade).rectTransform, Mint);
             mouseKey = MouseButton(dashMeter, 86, true);
@@ -528,61 +540,66 @@ namespace Mare
             curtain.color = Alpha(Navy, .8f);
         }
 
-        public void Menu(string name, string copy, string tip, string[] items, bool isTitle = false, int initial = 0)
+        public void Open(Menu m)
         {
-            bool same = menu.gameObject.activeSelf && heading.text == name;
-            bool backdrop = isTitle || title.gameObject.activeSelf || name == "Arena livre";
+            bool cover = m.Backdrop == Backdrop.Cover;
+            bool backdrop = m.Backdrop != Backdrop.Keep || title.gameObject.activeSelf;
+            current = m;
             title.gameObject.SetActive(backdrop);
-            mast.gameObject.SetActive(isTitle);
+            mast.gameObject.SetActive(cover);
             field.gameObject.SetActive(false);
             pause.gameObject.SetActive(false);
             fight.gameObject.SetActive(false);
             reward.gameObject.SetActive(false);
-            sheet.gameObject.SetActive(!isTitle);
+            sheet.gameObject.SetActive(!cover);
             menu.gameObject.SetActive(true);
-            menu.anchorMin = menu.anchorMax = isTitle ? Left : Center;
-            menu.anchoredPosition = isTitle ? new Vector2(352, 0) : Vector2.zero;
-            menu.sizeDelta = new Vector2(isTitle ? 680 : 820, 710);
-            plaque.gameObject.SetActive(!isTitle);
-            Fit(heading, name);
-            sub.text = copy;
-            keyboardHint = tip;
-            padHint = isTitle ? "Analógico    Escolher          A    Confirmar" :
-                tip.StartsWith("W / S", System.StringComparison.Ordinal) ? "Analógico    Escolher          A    Confirmar          Start    Voltar" : tip;
-            help.text = Controls.UsingPad ? padHint : keyboardHint;
-            size = items.Length;
-            selected = initial;
+            menu.anchorMin = menu.anchorMax = cover ? Left : Center;
+            menu.anchoredPosition = cover ? new Vector2(352, 0) : Vector2.zero;
+            menu.sizeDelta = new Vector2(cover ? 680 : 820, 710);
+            plaque.gameObject.SetActive(!cover);
+            Fit(heading, m.Title);
+            help.text = m.Help.Text;
+            size = m.Items.Count;
             float half = 218 + (size - 1) * 34;
             plaque.sizeDelta = new Vector2(816, 2 * half);
-            help.rectTransform.sizeDelta = new Vector2(isTitle ? 650 : 714, 68);
-            help.rectTransform.anchoredPosition = new Vector2(0, isTitle ? -333 : 60 - half);
+            help.rectTransform.sizeDelta = new Vector2(cover ? 650 : 714, 68);
+            help.rectTransform.anchoredPosition = new Vector2(0, cover ? -333 : 60 - half);
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = rows[i];
                 row.hit.gameObject.SetActive(i < size);
                 if (i >= size) continue;
-                float y = isTitle ? -26 - i * 72 : half - 264 - i * 68;
+                float y = cover ? -26 - i * 72 : half - 264 - i * 68;
                 row.hit.anchoredPosition = new Vector2(0, y);
-                row.hit.sizeDelta = new Vector2(isTitle ? 432 : 492, 65);
-                row.ribbon.rectTransform.sizeDelta = new Vector2(isTitle ? 446 : 507, 72);
-                Fit(row.label, items[i]);
-                row.focus = i == initial ? 1 : 0;
+                row.hit.sizeDelta = new Vector2(cover ? 432 : 492, 65);
+                row.ribbon.rectTransform.sizeDelta = new Vector2(cover ? 446 : 507, 72);
             }
-            if (!same) opening = settings.ReduceMotion ? 0 : .2f;
+            Refresh();
+            opening = settings.ReduceMotion ? 0 : .2f;
             Highlight(0);
         }
 
-        public void Describe(string description) => sub.text = description;
+        // Rereads the labels after a pick, so a value row shows its new value.
+        public void Refresh()
+        {
+            if (!menu.gameObject.activeSelf) return;
+            for (int i = 0; i < size; i++)
+            {
+                Fit(rows[i].label, current.Items[i].Label);
+                rows[i].focus = i == current.Selected ? 1 : 0;
+            }
+        }
 
         void Highlight(float dt)
         {
+            sub.text = current.Items[current.Selected].About ?? current.Copy;
             float t = opening / .2f;
             menuFade.alpha = 1 - .36f * t;
             menu.localScale = Vector3.one * (1 - .027f * t * t);
             for (int i = 0; i < size; i++)
             {
                 var row = rows[i];
-                bool active = i == selected;
+                bool active = i == current.Selected;
                 row.focus = Mathf.MoveTowards(row.focus, active ? 1 : 0, dt * 9);
                 row.ribbon.sprite = active ? sel : idle;
                 row.label.color = active ? Navy : Paper;
@@ -590,8 +607,10 @@ namespace Mare
             }
         }
 
-        public int Select(Controls c)
+        // What the input asks of the open menu: the picked item's action, the menu's back action, or nothing.
+        public System.Action Select(Controls c)
         {
+            ref int selected = ref current.Selected;
             if (c.next) selected = (selected + 1) % size;
             if (c.previous) selected = (selected + size - 1) % size;
             bool clicked = false;
@@ -607,13 +626,15 @@ namespace Mare
                 }
             }
             Highlight(0);
-            return c.use || clicked ? selected : -1;
+            if (c.back && current.Back != null) return current.Back;
+            return c.use || clicked ? current.Items[selected].Pick : null;
         }
 
-        public void Talk(string who, string line, int face)
+        public void Talk(string who, Hint line, int face)
         {
             speaker.text = who;
-            words.text = line;
+            spoken = line;
+            words.text = line.Text;
             Face(portrait, face);
             speaking = .16f;
         }
@@ -780,10 +801,10 @@ namespace Mare
             if (first || portGamepad != Controls.UsingPad)
             {
                 portGamepad = Controls.UsingPad;
-                use.text = portGamepad ? "A" : "E";
-                pauseKey.text = portGamepad ? "Start" : "Esc";
-                jumpKey.text = portGamepad ? "RB" : "Espaço";
-                dashKey.text = portGamepad ? "B" : "Shift";
+                use.text = Hint.Key(Verb.Talk, portGamepad);
+                pauseKey.text = Hint.Key(Verb.Back, portGamepad);
+                jumpKey.text = Hint.Key(Verb.Jump, portGamepad);
+                dashKey.text = Hint.Key(Verb.Dodge, portGamepad);
                 mouseKey.gameObject.SetActive(!portGamepad);
                 ((RectTransform)dashKey.transform.parent).anchoredPosition = new Vector2(portGamepad ? 58 : 38, 0);
             }
@@ -797,11 +818,9 @@ namespace Mare
             }
             string hintText = "";
             if (!interact && Story.At(lastStage).WalkHint && !walked)
-                hintText = portGamepad ? "Use o <color=#FFC369>analógico</color> para ir até Tito, no cais."
-                    : "Use <color=#FFC369>WASD</color> ou as <color=#FFC369>setas</color> para ir até Tito, no cais.";
+                hintText = Hint.Walk.Text;
             else if (!interact && nearCrate)
-                hintText = portGamepad ? "<color=#FFC369>RB</color>   Salte no caixote baixo e nos toldos até o mapa."
-                    : "<color=#FFC369>Espaço</color>   Salte no caixote baixo e nos toldos até o mapa.";
+                hintText = Crate.Text;
             bool tutorial = hintText != "";
             Show(exploreBar, tutorial);
             if (tutorial && exploreKeys.text != hintText)
@@ -1014,34 +1033,24 @@ namespace Mare
             else if (lesson)
             {
                 if (d.Warning && !threatened) message = "Espere Bruma se aproximar sem se mover.";
-                else if (d.Warning) message = gamepad ? "Ao ver <color=#FFC369>AGORA</color>, aperte B." :
-                    "Ao ver <color=#FFC369>AGORA</color>, use Shift ou o botão direito.";
+                else if (d.Warning) message = Hint.DodgeOnCue.Text;
                 else message = "Solte a direção e espere Bruma se aproximar para esquivar.";
             }
-            else if (threatened && d.CanDodge) message = gamepad ? "Espere o aviso para esquivar com B." :
-                "Espere o aviso para esquivar com Shift ou o botão direito.";
+            else if (threatened && d.CanDodge) message = Hint.WaitToDodge.Text;
             else if (counter) message = "";
-            else if (chain) message = gamepad ? "<color=#FFC369>X</color>   Emendar estocada" :
-                "<color=#FFC369>J ou clique esquerdo</color>   Emendar estocada";
+            else if (chain) message = Chain.Text;
             else if (d.NeedsTechnique)
             {
                 if (!inRange) message = d.Aiming ? "Aproxime-se e mire em Bruma com o mouse. O corte é automático." :
                     "Aproxime-se de Bruma para cortar automaticamente.";
-                else if (d.Art1Ready >= 1 && d.Art2Ready >= 1) message = gamepad ? "Acerte Bruma com X ou Y para vencer." :
-                    "Acerte Bruma com o clique esquerdo ou K.";
-                else if (d.Art2Ready >= 1) message = gamepad ? "Aperte Y para acertar Bruma com o Giro de Maré." :
-                    "Aperte K para acertar Bruma com o Giro de Maré.";
-                else if (d.Art1Ready >= 1) message = gamepad ? "Após um corte, aperte X para dar a Estocada." :
-                    "Após um corte, clique com o botão esquerdo para dar a Estocada.";
+                else if (d.Art1Ready >= 1 && d.Art2Ready >= 1) message = Hint.FinishBruma.Text;
+                else if (d.Art2Ready >= 1) message = SpinBruma.Text;
+                else if (d.Art1Ready >= 1) message = Hint.ThrustAfterCut.Text;
                 else message = "Aguarde a Estocada recarregar.";
             }
-            else if (flank && d.Art1Ready >= 1) message = gamepad ? "<color=#FFC369>X</color>   Atacar pelo flanco" :
-                "<color=#FFC369>J ou clique esquerdo</color>   Atacar pelo flanco";
-            else if (d.Art2Ready >= 1) message = gamepad ? "<color=#FFC369>Y</color>   Giro de Maré carregado" :
-                "<color=#FFC369>K</color>   Giro de Maré carregado";
-            else if (rival.TeachesBlade) message = !inRange ? "Chegue perto e mire no rival para cortar." :
-                gamepad ? "Aperte X logo após o corte para emendar a estocada." :
-                    "Após um corte, clique com o botão esquerdo para emendar a estocada.";
+            else if (flank && d.Art1Ready >= 1) message = Flank.Text;
+            else if (d.Art2Ready >= 1) message = SpinReady.Text;
+            else if (rival.TeachesBlade) message = !inRange ? "Chegue perto e mire no rival para cortar." : Hint.ChainAfterCut.Text;
             else message = "";
             if (advice.text != message) FitAdvice(message);
         }
@@ -1053,9 +1062,10 @@ namespace Mare
             if (message != "") tip.sizeDelta = new Vector2((width + 38) * 1.18f, 54);
         }
 
-        public void Notify(string text, Color color, float duration = 1.2f)
+        public void Notify(Hint text, Color color, float duration = 1.2f)
         {
-            Fit(award, text);
+            shown = text;
+            Fit(award, text.Text);
             award.color = color;
             notice = duration;
             noticeAge = 0;
@@ -1088,7 +1098,7 @@ namespace Mare
             {
                 opening = Mathf.Max(0, opening - dt);
                 Highlight(dt);
-                help.text = Controls.UsingPad ? padHint : keyboardHint;
+                help.text = current.Help.Text;
                 if (title.gameObject.activeSelf)
                 {
                     harbor.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1.014f + .01f * Mathf.Sin(.28f * clock));
@@ -1107,13 +1117,15 @@ namespace Mare
             {
                 speaking = Mathf.Max(0, speaking - dt);
                 portrait.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + speaking * .6f);
-                advance.text = Controls.UsingPad ? "A    Continuar" : "E    Continuar";
+                words.text = spoken.Text;
+                advance.text = Continue.Text;
                 advance.rectTransform.anchoredPosition = new Vector2(407 + (settings.ReduceMotion ? 0 : 3 * Mathf.Sin(clock * 5)), -73);
             }
             if (notice > 0)
             {
                 notice = Mathf.Max(0, notice - dt);
                 noticeAge += dt;
+                Fit(award, shown.Text);
                 bool battle = fight.gameObject.activeSelf;
                 rewardFade.alpha = battle && (promptAction == Prompt.Dodge || promptAction == Prompt.Wait)
                     ? 0 : Mathf.Clamp01(notice * 4);

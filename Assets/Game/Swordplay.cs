@@ -136,7 +136,7 @@ namespace Mare
                 case Cue.Practice:
                     sound.Play(Sfx.Guard, .35f);
                     if (!Fight.Warning && Fight.Art1Ready >= 1)
-                        hud.Notify(Controls.UsingPad ? "X   Use a Estocada!" : "Clique esquerdo   Estocada!", Gold, .8f);
+                        hud.Notify(Hint.UseThrust, Gold, .8f);
                     break;
                 case Cue.Perfect:
                     sound.Play(Sfx.Perfect, .82f);
