@@ -1,7 +1,7 @@
 #!/bin/bash
 # Recompiles, enters Play mode on Porto and runs every check. Needs an Editor open on this project.
 # Usage: Checks/run.sh            run everything
-#        Checks/run.sh --bless    also rewrite Checks/golden.txt from the current rules
+#        Checks/run.sh --bless    also rewrite Checks/golden.txt and Checks/meshes.txt from the current code
 cd "$(dirname "$0")/.." || exit 1
 project="$PWD"
 fail() { echo "FALHOU: $1"; exit 1; }
@@ -27,10 +27,13 @@ for check in Combat Motion Juice Menus Chapter; do
         echo "FALHOU  $check"; echo "$out" | tail -5; status=1
     fi
 done
-golden=$(unity command script eval --file Checks/Golden.cs --result-only 2>&1 | sed 's/^"//; s/"$//; s/\\n/\n/g')
-if [ "$1" = "--bless" ]; then echo "$golden" > Checks/golden.txt; echo "gravado Golden"
-elif [ "$golden" = "$(cat Checks/golden.txt)" ]; then echo "ok      Golden"
-else echo "FALHOU  Golden"; diff <(echo "$golden") Checks/golden.txt | head -10; status=1; fi
+for check in Golden Meshes; do
+    file="Checks/$(echo "$check" | tr '[:upper:]' '[:lower:]').txt"
+    out=$(unity command script eval --file "Checks/$check.cs" --result-only -- --timeout 240 2>&1 | sed 's/^"//; s/"$//; s/\\n/\n/g')
+    if [ "$1" = "--bless" ]; then echo "$out" > "$file"; echo "gravado $check"
+    elif [ "$out" = "$(cat "$file")" ]; then echo "ok      $check"
+    else echo "FALHOU  $check"; diff <(echo "$out") "$file" | head -10; status=1; fi
+done
 errors=$(unity command console status --format json | grep -o '"consoleErrors":[0-9]*' | head -1)
 [ "$errors" = '"consoleErrors":0' ] || { echo "FALHOU  console ($errors)"; unity command console get -- --level error --tail 10; status=1; }
 unity command editor.playmode stop >/dev/null 2>&1

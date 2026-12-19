@@ -13,7 +13,7 @@ namespace Mare
         public static readonly Color Coral = Tint("FF725F");
         public static readonly Color Sea = Tint("19646B");
         public static readonly Color Shade = Tint("32405B");
-        static readonly Dictionary<string, Material> Paints = new();
+        static readonly Dictionary<(string, bool), Material> Paints = new();
 
         public static Color Tint(string hex)
         {
@@ -27,13 +27,19 @@ namespace Mare
             return color;
         }
 
-        public static Material Paint(string hex)
+        public static Material Paint(string hex) => Paint(hex, false);
+
+        // The same paint with an ink line drawn around the silhouette.
+        public static Material Outlined(string hex) => Paint(hex, true);
+
+        static Material Paint(string hex, bool outline)
         {
-            if (Paints.TryGetValue(hex, out var mat) && mat) return mat;
-            mat = new Material(Resources.Load<Shader>("Porcelain")) { name = "Tinta " + hex };
+            hex = hex.TrimStart('#');
+            if (Paints.TryGetValue((hex, outline), out var mat) && mat) return mat;
+            mat = new Material(Resources.Load<Shader>("Porcelain")) { name = "Tinta " + hex + (outline ? " com contorno" : "") };
             mat.SetColor("_BaseColor", Tint(hex));
-            if (hex == "#FFFFFF") mat.SetFloat("_Edge", 2.7f);
-            Paints[hex] = mat;
+            if (outline) mat.SetFloat("_Edge", 2.7f);
+            Paints[(hex, outline)] = mat;
             return mat;
         }
 
