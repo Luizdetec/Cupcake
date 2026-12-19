@@ -7,9 +7,7 @@ namespace Mare
 {
     public sealed partial class CombatInk
     {
-        public bool ReduceMotion { get; set; }
-        public bool ReduceFlashes { get; set; }
-        public bool HighContrast { get; set; }
+        readonly Settings settings;
 
         struct Burst
         {
@@ -46,7 +44,7 @@ namespace Mare
         void DrawWhirl(float dt)
         {
             if (swell <= 0) return;
-            if (ReduceMotion) { swell = 0; return; }
+            if (settings.ReduceMotion) { swell = 0; return; }
             swell = Mathf.Max(0, swell - dt);
             float p = 1 - swell / .43f;
             float radius = 1.05f + 1.3f * (1 - Mathf.Pow(1 - p, 3));
@@ -72,8 +70,9 @@ namespace Mare
             }
         }
 
-        public CombatInk(Transform root)
+        public CombatInk(Transform root, Settings options)
         {
+            settings = options;
             paint = new Material(Resources.Load<Shader>("Ripple"));
             var go = new GameObject("Rastros e avisos", typeof(MeshFilter), typeof(MeshRenderer));
             go.transform.SetParent(root, false);
@@ -102,7 +101,7 @@ namespace Mare
 
         public void Wave(Vector3 origin, Color color, float radius)
         {
-            if (ReduceMotion) return;
+            if (settings.ReduceMotion) return;
             bursts.Add(new Burst { origin = origin, color = color, radius = radius, wave = true, lifetime = .34f });
         }
 
@@ -123,8 +122,8 @@ namespace Mare
 
         public void Spray(Vector3 at, Color tint, int count, float force)
         {
-            if (ReduceMotion) return;
-            if (ReduceFlashes) count = (count + 2) / 3;
+            if (settings.ReduceMotion) return;
+            if (settings.ReduceFlashes) count = (count + 2) / 3;
             for (int i = 0; i < count; i++)
             {
                 Vector3 velocity = Random.onUnitSphere;
@@ -142,7 +141,7 @@ namespace Mare
 
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
         {
-            if (ReduceFlashes)
+            if (settings.ReduceFlashes)
             {
                 float peak = color.maxColorComponent;
                 if (peak > 1) color = Alpha(color / peak, color.a);
@@ -177,19 +176,19 @@ namespace Mare
             bool perfect = d.DodgeNow;
             Color tint = perfect ? Gold : danger ? Coral : Mint;
             float fill = d.Reach * d.WarningProgress;
-            Arc(origin, 0, d.Reach, Alpha(Navy.linear, HighContrast ? .83f : danger ? .46f : .18f), yaw, d.HalfAngle);
+            Arc(origin, 0, d.Reach, Alpha(Navy.linear, settings.HighContrast ? .83f : danger ? .46f : .18f), yaw, d.HalfAngle);
             Arc(origin, 0, fill, Alpha(tint.linear, danger ? .44f : .18f), yaw, d.HalfAngle);
-            float rim = HighContrast ? .115f : .068f;
-            Arc(origin, d.Reach - rim - .04f, d.Reach + .04f, Alpha(Navy.linear, HighContrast ? 1 : .8f), yaw, d.HalfAngle);
+            float rim = settings.HighContrast ? .115f : .068f;
+            Arc(origin, d.Reach - rim - .04f, d.Reach + .04f, Alpha(Navy.linear, settings.HighContrast ? 1 : .8f), yaw, d.HalfAngle);
             Arc(origin, d.Reach - rim, d.Reach, tint.linear * (perfect ? 2.35f : 1.35f), yaw, d.HalfAngle);
             Arc(origin, Mathf.Max(0, fill - .043f), fill, Alpha(Paper * 1.3f, danger ? .96f : .57f), yaw, d.HalfAngle);
             if (danger && d.CanDodge)
             {
                 var signal = offset + d.Hero.Position.XZ(.14f);
-                float radius = perfect || ReduceMotion ? .61f : Mathf.Lerp(1.02f, .61f, d.WarningProgress / d.PerfectStart);
+                float radius = perfect || settings.ReduceMotion ? .61f : Mathf.Lerp(1.02f, .61f, d.WarningProgress / d.PerfectStart);
                 for (int i = 0; i < 4; i++)
                 {
-                    float width = HighContrast ? .061f : .035f;
+                    float width = settings.HighContrast ? .061f : .035f;
                     Arc(signal, radius - width - .032f, radius + width + .032f, Navy.linear, i * 90, 36);
                     Arc(signal, radius - width, radius + width, perfect ? Gold.linear * 2.3f : Paper.linear, i * 90, 33);
                     if (perfect)
@@ -210,7 +209,7 @@ namespace Mare
                 {
                     float angle = (yaw + sign * d.HalfAngle) * Mathf.Deg2Rad;
                     Vector3 line = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * d.Reach;
-                    Vector3 side = Vector3.Cross(line.normalized, Vector3.up) * (HighContrast ? .046f : .025f);
+                    Vector3 side = Vector3.Cross(line.normalized, Vector3.up) * (settings.HighContrast ? .046f : .025f);
                     Quad(origin - side * 2, origin + side * 2, origin + line + side * 2, origin + line - side * 2, Navy.linear);
                     Quad(origin - side, origin + side, origin + line + side, origin + line - side, tint.linear * 1.5f);
                 }
@@ -257,7 +256,7 @@ namespace Mare
                     a = b;
                     edge = outer;
                 }
-                if (ReduceFlashes || ReduceMotion) continue;
+                if (settings.ReduceFlashes || settings.ReduceMotion) continue;
                 float flash = Mathf.Max(0, 1 - p * 1.74f) * cut.length * .78f;
                 for (int spoke = 0; spoke < 8; spoke++)
                 {
@@ -309,7 +308,7 @@ namespace Mare
         {
             clock += dt;
             vertices.Clear(); colors.Clear(); indices.Clear();
-            if (ReduceMotion) bursts.Clear();
+            if (settings.ReduceMotion) bursts.Clear();
             else DriftingPetals(player, ring);
             DrawWake(player, duel);
             if (ring)
@@ -320,7 +319,7 @@ namespace Mare
                 var target = center + duel.Rival.Position.XZ(.056f);
                 Contact(target, .50f);
                 for (int i = 0; i < 4; i++)
-                    Arc(target, .51f, .557f, duel.Exposed ? Gold.linear * 2 : Coral.linear, i * 90 + (ReduceMotion ? 0 : clock * 28), 36);
+                    Arc(target, .51f, .557f, duel.Exposed ? Gold.linear * 2 : Coral.linear, i * 90 + (settings.ReduceMotion ? 0 : clock * 28), 36);
                 if (duel.CounterLeft > 0)
                     Arc(target, .61f, .68f, Mint.linear * 1.5f, 90, 180 * duel.CounterFraction);
             }

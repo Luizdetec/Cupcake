@@ -32,7 +32,9 @@ Vector2 ClickCue(string message, bool pressKey = false)
 }
 
 var combat = game.Combat;
-bool contrast = combat.HighContrast, reduced = combat.ReduceMotion, flashes = combat.ReduceFlashes;
+var settings = game.Settings;
+bool contrast = settings.HighContrast, reduced = settings.ReduceMotion, flashes = settings.ReduceFlashes;
+settings.Persist = false;
 try
 {
     Pick(2);
@@ -45,7 +47,7 @@ try
     foreach (bool quiet in new[] { false, true })
     {
         dt = 1f / rate;
-        combat.HighContrast = combat.ReduceMotion = combat.ReduceFlashes = quiet;
+        settings.HighContrast = settings.ReduceMotion = settings.ReduceFlashes = quiet;
         Pick(1);
         Pick(2);
         Check(game.Mode == Mode.Match && combat.Rival == Rivals.Bento, "Falha ao abrir a arena de Bento");
@@ -96,7 +98,8 @@ try
 }
 finally
 {
-    combat.HighContrast = contrast;
-    combat.ReduceMotion = reduced;
-    combat.ReduceFlashes = flashes;
+    settings.HighContrast = contrast;
+    settings.ReduceMotion = reduced;
+    settings.ReduceFlashes = flashes;
+    settings.Persist = true;
 }

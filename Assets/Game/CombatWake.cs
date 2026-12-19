@@ -13,7 +13,7 @@ namespace Mare
 
         public void StartWake(Vector3 feet, bool counter)
         {
-            wakeCount = ReduceMotion ? 0 : 1;
+            wakeCount = settings.ReduceMotion ? 0 : 1;
             wake[0] = feet;
             wakeStart = lastWakePoint = clock;
             riposte = counter;
@@ -27,7 +27,7 @@ namespace Mare
                 age <= .245f && (duel == null || duel.Hero.Action == Act.Dodge);
             if (moving) lastWakePoint = clock;
             float fade = 1 - Mathf.SmoothStep(0, 1, (clock - lastWakePoint) / .22f);
-            if (ReduceMotion || fade <= 0) { wakeCount = 0; return; }
+            if (settings.ReduceMotion || fade <= 0) { wakeCount = 0; return; }
             Vector3 last = wake[wakeCount - 1];
             float distance = Vector3.Distance(last, feet);
             if (moving && distance > .095f)
@@ -68,7 +68,7 @@ namespace Mare
 
         public void Starburst(Vector3 center, Color tint)
         {
-            if (ReduceMotion || ReduceFlashes) return;
+            if (settings.ReduceMotion || settings.ReduceFlashes) return;
             for (int i = 0; i < 7; i++)
             {
                 float angle = i * 2.4f;
@@ -84,7 +84,7 @@ namespace Mare
 
         public void Parry(Vector3 center, Vector3 incoming)
         {
-            if (ReduceMotion) return;
+            if (settings.ReduceMotion) return;
             Vector3 stop = center - incoming * .39f;
             Wave(stop, Paper, .48f);
             for (int i = -2; i <= 2; i++)
@@ -99,7 +99,7 @@ namespace Mare
 
         public void Celebrate(Vector3 feet)
         {
-            if (ReduceMotion) return;
+            if (settings.ReduceMotion) return;
             Starburst(feet + Vector3.up * 1.28f, Gold);
             for (int i = 0; i < 38; i++)
             {
@@ -127,7 +127,7 @@ namespace Mare
                 Diamond(p, axis, Vector3.Cross(axis, Vector3.forward) * (.64f * Mathf.Cos(spin * 2)), b.color.linear);
                 return;
             }
-            if (ReduceFlashes) return;
+            if (settings.ReduceFlashes) return;
             Vector3 up = Vector3.up * size;
             Vector3 right = Vector3.right * (.72f * size);
             Diamond(p, up, right * .32f, b.color.linear * 1.8f);

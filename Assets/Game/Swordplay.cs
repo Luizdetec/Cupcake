@@ -12,6 +12,7 @@ namespace Mare
         readonly Hud hud;
         readonly Soundtrack sound;
         readonly CombatInk ink;
+        readonly Settings settings;
         readonly TrailRenderer blade;
         readonly Dictionary<Cat, TrailRenderer> blades = new();
         CatRig opponent;
@@ -19,10 +20,6 @@ namespace Mare
         float time, held, heroFlash, enemyFlash, beat, finalPose;
         bool dodge, thrust, spin;
         Vector2 dodgeMove;
-        public bool ExtraTime { get; set; }
-        public bool ReduceMotion { get => hud.ReduceMotion; set => ink.ReduceMotion = hud.ReduceMotion = value; }
-        public bool ReduceFlashes { get => hud.ReduceFlashes; set => ink.ReduceFlashes = hud.ReduceFlashes = value; }
-        public bool HighContrast { get => hud.HighContrast; set => ink.HighContrast = hud.HighContrast = value; }
         public float Applause { get; private set; }
         public float Focus { get; private set; }
         Vector2 leanHero, leanFoe;
@@ -54,14 +51,14 @@ namespace Mare
         float sinceHit, kick;
         Act? winningCut;
         float lastPhase;
-        public Vector3 Impulse => ReduceMotion ? Vector3.zero : kickDirection * (kick * Mathf.Exp(-24 * sinceHit) * Mathf.Cos(76 * sinceHit));
+        public Vector3 Impulse => settings.ReduceMotion ? Vector3.zero : kickDirection * (kick * Mathf.Exp(-24 * sinceHit) * Mathf.Cos(76 * sinceHit));
         public float Zoom { get; private set; }
         public float VictoryPose => Fight.Won ? Mathf.SmoothStep(0, 1, (finalPose - .30f) / .42f) : 0;
         public bool Over => finalPose > 1.12f;
 
-        public Swordplay(Transform root, CatRig actor, CombatInk effects, Soundtrack audio, Hud view)
+        public Swordplay(Transform root, CatRig actor, CombatInk effects, Soundtrack audio, Hud view, Settings options)
         {
-            hero = actor; hud = view; sound = audio; ink = effects;
+            hero = actor; hud = view; sound = audio; ink = effects; settings = options;
             blade = ink.Trail(hero.Tip, Mint, .36f);
             foreach (var rival in Rivals.All)
             {
@@ -208,7 +205,7 @@ namespace Mare
             held = Mathf.Max(0, held - dt);
             if (beat > 0) motion *= .48f;
             // Slow the decision, not the dodge that follows the button press.
-            float now = ExtraTime ? Mathf.Min(.5f, Rival.DodgeSlow) : Rival.DodgeSlow;
+            float now = settings.ExtraDodgeTime ? Mathf.Min(.5f, Rival.DodgeSlow) : Rival.DodgeSlow;
             if (!dodge && Fight.DodgeNow && now < 1)
                 motion *= now;
             else if (!dodge && Fight.Warning && Fight.Threatened && Fight.CanDodge && Fight.WarningProgress > .67f)
@@ -257,7 +254,7 @@ namespace Mare
                     sound.Play(Sfx.Chain, .55f);
                 }
             }
-            Focus = ReduceFlashes || ReduceMotion ? 0 :
+            Focus = settings.ReduceFlashes || settings.ReduceMotion ? 0 :
                 Mathf.MoveTowards(Focus, beat > .12f ? 1 : 0, dt * (beat > .12f ? 10 : 3.2f));
             Animate(hero, Fight.Hero, oldHero, leanHero, heroFlash, motion, Rival.Armed, blade);
             Animate(opponent, Fight.Rival, oldRival, leanFoe, enemyFlash, motion, true, enemyBlade);
@@ -285,9 +282,9 @@ namespace Mare
                 target = position + fighter.Facing * Mathf.Clamp(Vector2.Distance(position, target), 1.07f, 1.9f);
             if (fighter == Fight.Rival && Fight.WarningProgress > 0)
                 target = Fight.Origin + Fight.Aim * Mathf.Clamp(Vector2.Distance(target, Fight.Origin), 1.07f, Fight.Reach);
-            actor.ReduceFlashes = ReduceFlashes;
-            actor.Pose(dt, fighter.Velocity.XZ(), armed, action, phase, ReduceMotion ? flash * .25f : flash, Center + target.XZ(1.02f));
-            trail.emitting = !ReduceMotion && !ReduceFlashes && striking && phase > .29f && phase < .75f;
+            actor.ReduceFlashes = settings.ReduceFlashes;
+            actor.Pose(dt, fighter.Velocity.XZ(), armed, action, phase, settings.ReduceMotion ? flash * .25f : flash, Center + target.XZ(1.02f));
+            trail.emitting = !settings.ReduceMotion && !settings.ReduceFlashes && striking && phase > .29f && phase < .75f;
         }
     }
 }

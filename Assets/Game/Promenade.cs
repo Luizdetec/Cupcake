@@ -18,8 +18,8 @@ namespace Mare
         }
         readonly List<Ledge> ledges = new();
         readonly Market market = new();
-        readonly float[] pageAltitudes = new float[5];
-        readonly Transform[] charts = new Transform[5];
+        readonly float[] pageAltitudes = new float[Progress.Pieces];
+        readonly Transform[] charts = new Transform[Progress.Pieces];
         readonly CatRig[] neighbors = new CatRig[Story.Townsfolk.Count];
         readonly CatRig[] crowd = new CatRig[12];
         static readonly Cat[] Audience = { Cat.Sailor, Cat.Ginger, Cat.Rosette, Cat.Beanie, Cat.Patch, Cat.Snow };
@@ -27,6 +27,7 @@ namespace Mare
         readonly Soundtrack sound;
         readonly CombatInk ink;
         readonly Hud hud;
+        readonly Settings settings;
         float rising, dash, cooldown, jumpBuffer, grace, dashBuffer, stepDelay;
         Vector2 velocity, direction, queuedDash;
         Vector3 conversationOffset;
@@ -58,8 +59,9 @@ namespace Mare
         }
         public Vector3 Goal(Chapter step) => Story.At(step).Goal.Position;
 
-        public Promenade(Transform root, Soundtrack audio, CombatInk effects, Hud interfaceView)
+        public Promenade(Transform root, Soundtrack audio, CombatInk effects, Hud interfaceView, Settings options)
         {
+            settings = options;
             sound = audio;
             ink = effects;
             hud = interfaceView;
@@ -158,7 +160,7 @@ namespace Mare
                 float wave = 1 - applause - (i % 3 + i / 6 * 3) * .045f;
                 bool reacts = wave >= 0 && wave < .62f;
                 bool excited = reacts || Mathf.Sin(rhythm) > .33f;
-                float jump = reacts && !hud.ReduceMotion ? .25f * Mathf.Max(0, Mathf.Sin(wave * 9)) : 0;
+                float jump = reacts && !settings.ReduceMotion ? .25f * Mathf.Max(0, Mathf.Sin(wave * 9)) : 0;
                 var seat = cat.Root.position;
                 seat.y = .47f + i % 6 / 3 * .68f + jump;
                 cat.Root.position = seat;
@@ -213,7 +215,7 @@ namespace Mare
             const float plantSpeed = .71f * Footwork.RunSpeed;
             bool braking = running && motion == Act.Idle && incoming.magnitude >= plantSpeed &&
                 velocity.magnitude < plantSpeed && Vector2.Dot(input.move, incoming) <= 0;
-            if (braking && !hud.ReduceMotion) ink.Scuff(Position, incoming.normalized.XZ());
+            if (braking && !settings.ReduceMotion) ink.Scuff(Position, incoming.normalized.XZ());
             stepDelay -= dt;
             if (motion == Act.Idle && (braking || hero.Footfall) && stepDelay <= 0)
             {
@@ -332,7 +334,7 @@ namespace Mare
                 Pages++;
                 sound.Play(Sfx.Pickup);
                 ink.Spray(item.position, Ink.Gold, 21, 1.1f);
-                hud.Notify(Pages == 5 ? "Carta náutica completa!" : $"Pedaço de mapa   {Pages}/5", Ink.Gold);
+                hud.Notify(Pages == Progress.Pieces ? "Carta náutica completa!" : $"Pedaço de mapa   {Pages}/{Progress.Pieces}", Ink.Gold);
                 return 1 << i;
             }
             return 0;

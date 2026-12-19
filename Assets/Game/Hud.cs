@@ -35,7 +35,7 @@ namespace Mare
 
         readonly Text distanceLabel, jumpKey, dashKey, pauseKey;
         readonly RectTransform mouseKey, counterMouse;
-        readonly Image[] mapPieces = new Image[5];
+        readonly Image[] mapPieces = new Image[Progress.Pieces];
         Vector3 lastPortPosition;
         int routeSide = -2;
         bool atDestination, nearCrate, portGamepad;
@@ -91,21 +91,18 @@ namespace Mare
         Vector2? controlPress;
         Duel duel;
         public int Selected => selected;
-        public bool ReduceMotion { get; set; }
-        public bool ReduceFlashes { get; set; }
-        public bool HighContrast
+        readonly Settings settings;
+
+        void Restyle()
         {
-            get => menuBacking.enabled;
-            set
-            {
-                menuBacking.enabled = chatBacking.enabled = value;
-                actionCue.localScale = Vector3.one * (value ? 1.19f : 1);
-                advice.fontSize = value ? 25 : 21;
-                FitAdvice(advice.text);
-                sub.color = value ? Paper : Gold;
-                foreach (var n in numbers)
-                    n.GetComponent<Outline>().effectDistance = value ? new Vector2(3, -3) : new Vector2(2, -2);
-            }
+            bool contrast = settings.HighContrast;
+            menuBacking.enabled = chatBacking.enabled = contrast;
+            actionCue.localScale = Vector3.one * (contrast ? 1.19f : 1);
+            advice.fontSize = contrast ? 25 : 21;
+            FitAdvice(advice.text);
+            sub.color = contrast ? Paper : Gold;
+            foreach (var n in numbers)
+                n.GetComponent<Outline>().effectDistance = contrast ? new Vector2(3, -3) : new Vector2(2, -2);
         }
         static Vector2 Left => new(0, .5f);
         static Vector2 Top => new(.5f, 1);
@@ -114,8 +111,9 @@ namespace Mare
         static Vector2 NW => new(0, 1);
         static Vector2 NE => Vector2.one;
 
-        public Hud(Transform owner)
+        public Hud(Transform owner, Settings options)
         {
+            settings = options;
             canvas = Node(owner, "Interface", Center, 0, 0, 0, 0);
             canvas.gameObject.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvas.gameObject.AddComponent<CanvasScaler>();
@@ -374,7 +372,8 @@ namespace Mare
             curtain = Art(canvas, null, Center, 0, 0, 0, 0, Navy);
             curtain.rectTransform.anchorMin = Vector2.zero;
             curtain.rectTransform.anchorMax = Vector2.one;
-            HighContrast = false;
+            Restyle();
+            settings.Changed += Restyle;
             Display(false, false, false, false);
         }
 
@@ -569,7 +568,7 @@ namespace Mare
                 Fit(row.label, items[i]);
                 row.focus = i == initial ? 1 : 0;
             }
-            if (!same) opening = ReduceMotion ? 0 : .2f;
+            if (!same) opening = settings.ReduceMotion ? 0 : .2f;
             Highlight(0);
         }
 
@@ -587,7 +586,7 @@ namespace Mare
                 row.focus = Mathf.MoveTowards(row.focus, active ? 1 : 0, dt * 9);
                 row.ribbon.sprite = active ? sel : idle;
                 row.label.color = active ? Navy : Paper;
-                row.ribbon.rectTransform.localScale = ReduceMotion ? Vector3.one : Vector3.one * (.955f + row.focus * .063f);
+                row.ribbon.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (.955f + row.focus * .063f);
             }
         }
 
@@ -731,7 +730,7 @@ namespace Mare
             {
                 areaClock = Mathf.Max(0, areaClock - dt);
                 districtFade.alpha = Mathf.Clamp01(areaClock * 2.5f);
-                float lift = ReduceMotion ? 0 : 10 * Mathf.Max(0, areaClock - 1.8f);
+                float lift = settings.ReduceMotion ? 0 : 10 * Mathf.Max(0, areaClock - 1.8f);
                 districtName.anchoredPosition = new Vector2(0, -65 + lift);
             }
 
@@ -754,7 +753,7 @@ namespace Mare
             if (side == 0)
             {
                 destination.anchorMin = destination.anchorMax = new Vector2(point.x, Mathf.Clamp(point.y, .26f, .77f));
-                destination.anchoredPosition = ReduceMotion ? Vector2.zero : Vector2.up * (4 * Mathf.Sin(clock * 4));
+                destination.anchoredPosition = settings.ReduceMotion ? Vector2.zero : Vector2.up * (4 * Mathf.Sin(clock * 4));
             }
 
             walked |= city.Velocity.sqrMagnitude > .25f;
@@ -762,7 +761,7 @@ namespace Mare
             if (coins != lastMoney) { lastMoney = coins; money.text = coins.ToString(); }
             if (city.Pages != lastMaps)
             {
-                if (lastMaps >= 0 && city.Pages > lastMaps && !ReduceMotion) lootPulse = .37f;
+                if (lastMaps >= 0 && city.Pages > lastMaps && !settings.ReduceMotion) lootPulse = .37f;
                 lastMaps = city.Pages;
                 maps.text = $"{lastMaps}/{mapPieces.Length}";
                 maps.color = lastMaps == mapPieces.Length ? Gold : Paper;
@@ -771,7 +770,7 @@ namespace Mare
             }
             if (lootPulse > 0)
             {
-                lootPulse = ReduceMotion ? 0 : Mathf.Max(0, lootPulse - dt);
+                lootPulse = settings.ReduceMotion ? 0 : Mathf.Max(0, lootPulse - dt);
                 maps.rectTransform.localScale = Vector3.one * (1 + .16f * Mathf.Sin(lootPulse * 8.49f));
             }
         }
@@ -846,10 +845,10 @@ namespace Mare
                 Fill(p.bar, ratio);
             }
             p.flash = Mathf.Max(0, p.flash - dt);
-            p.bar.color = Color.Lerp(i == 0 ? Mint : Coral, Paper, ReduceFlashes ? 0 : p.flash * 4);
+            p.bar.color = Color.Lerp(i == 0 ? Mint : Coral, Paper, settings.ReduceFlashes ? 0 : p.flash * 4);
             if (p.flash <= .14f) lagHealth[i] = Mathf.MoveTowards(lagHealth[i], ratio, dt * .96f);
             Fill(p.lag, lagHealth[i]);
-            p.portrait.rectTransform.localScale = ReduceMotion ? Vector3.one : Vector3.one * (1 + .32f * p.flash);
+            p.portrait.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + .32f * p.flash);
         }
 
         void UpdateWarning(Duel d, bool lesson, bool threatened, bool dodge, bool dodged)
@@ -858,7 +857,7 @@ namespace Mare
             Show(danger, d.Warning);
             var next = d.Won || d.Lost ? Prompt.None :
                 dodge ? Prompt.Dodge :
-                threatened && d.CanDodge && (lesson || HighContrast) ? Prompt.Wait :
+                threatened && d.CanDodge && (lesson || settings.HighContrast) ? Prompt.Wait :
                 !threatened && d.CounterLeft > 0 && !dodged ? Prompt.Counter : Prompt.None;
             if (next != promptAction)
             {
@@ -925,7 +924,7 @@ namespace Mare
             }
             slot.pulse = Mathf.Max(0, slot.pulse - dt);
             slot.halo.color = Alpha(Color.white, lit ? .85f : slot.pulse * 3);
-            slot.symbol.rectTransform.localScale = ReduceMotion ? Vector3.one :
+            slot.symbol.rectTransform.localScale = settings.ReduceMotion ? Vector3.one :
                 Vector3.one * (1 + slot.pulse * .36f + (lit ? .042f * Mathf.Sin(16 * clock) : 0));
         }
 
@@ -972,7 +971,7 @@ namespace Mare
             if (victoryPose > 0)
             {
                 float scale = 1 - victoryPose;
-                victory.localScale = ReduceMotion ? Vector3.one :
+                victory.localScale = settings.ReduceMotion ? Vector3.one :
                     Vector3.one * (1 + scale * scale * (1.7f - 2.7f * scale));
             }
 
@@ -999,7 +998,7 @@ namespace Mare
             if (streakPulse > 0)
             {
                 streakPulse = Mathf.Max(0, streakPulse - dt);
-                combo.localScale = ReduceMotion ? Vector3.one : Vector3.one * (1 + streakPulse * .44f);
+                combo.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + streakPulse * .44f);
             }
             UpdateSkill(1, d.CanDodge || end ? "Esquiva" : "Recuperando", d.DodgeReady, d.CanDodge, dodge, dt);
             if (!lesson)
@@ -1066,8 +1065,8 @@ namespace Mare
 
         public void Number(Vector3 at, int damage, bool hurt, float side, bool blocked)
         {
-            int i = ReduceMotion ? (hurt ? 0 : 1) : last;
-            if (!ReduceMotion) last = (last + 1) % age.Length;
+            int i = settings.ReduceMotion ? (hurt ? 0 : 1) : last;
+            if (!settings.ReduceMotion) last = (last + 1) % age.Length;
             marks[i] = at + Vector3.up * 1.57f;
             numberSide[i] = Mathf.Abs(side) > .24f ? Mathf.Sign(side) : hurt ? -1 : 1;
             age[i] = .76f;
@@ -1092,11 +1091,11 @@ namespace Mare
                 help.text = Controls.UsingPad ? padHint : keyboardHint;
                 if (title.gameObject.activeSelf)
                 {
-                    harbor.rectTransform.localScale = ReduceMotion ? Vector3.one : Vector3.one * (1.014f + .01f * Mathf.Sin(.28f * clock));
+                    harbor.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1.014f + .01f * Mathf.Sin(.28f * clock));
                     for (int i = 0; i < stars.Length; i++)
                     {
                         float t = (clock * .29f + i * .38f) % 1;
-                        if (ReduceMotion) t = .45f + .05f * Mathf.Sin(i);
+                        if (settings.ReduceMotion) t = .45f + .05f * Mathf.Sin(i);
                         stars[i].anchoredPosition = new Vector2(17 * Mathf.Sin(i + 5 * t), 66 * t);
                         float light = Mathf.Max(0, Mathf.Sin(Mathf.PI * t));
                         stars[i].localScale = Vector3.one * (.83f * light * light * light * light);
@@ -1107,9 +1106,9 @@ namespace Mare
             if (chat.gameObject.activeSelf)
             {
                 speaking = Mathf.Max(0, speaking - dt);
-                portrait.rectTransform.localScale = ReduceMotion ? Vector3.one : Vector3.one * (1 + speaking * .6f);
+                portrait.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + speaking * .6f);
                 advance.text = Controls.UsingPad ? "A    Continuar" : "E    Continuar";
-                advance.rectTransform.anchoredPosition = new Vector2(407 + (ReduceMotion ? 0 : 3 * Mathf.Sin(clock * 5)), -73);
+                advance.rectTransform.anchoredPosition = new Vector2(407 + (settings.ReduceMotion ? 0 : 3 * Mathf.Sin(clock * 5)), -73);
             }
             if (notice > 0)
             {
@@ -1118,10 +1117,10 @@ namespace Mare
                 bool battle = fight.gameObject.activeSelf;
                 rewardFade.alpha = battle && (promptAction == Prompt.Dodge || promptAction == Prompt.Wait)
                     ? 0 : Mathf.Clamp01(notice * 4);
-                reward.localScale = ReduceMotion ? Vector3.one :
+                reward.localScale = settings.ReduceMotion ? Vector3.one :
                     Vector3.one * (1 + .13f * Mathf.Sin(20 * noticeAge) * Mathf.Exp(-8 * noticeAge));
                 float y = battle ? -138 : -155;
-                reward.anchoredPosition = new Vector2(0, y + (ReduceMotion ? 0 : 9 * (1 - rewardFade.alpha)));
+                reward.anchoredPosition = new Vector2(0, y + (settings.ReduceMotion ? 0 : 9 * (1 - rewardFade.alpha)));
                 if (notice <= 0) reward.gameObject.SetActive(false);
             }
             for (int i = 0; i < age.Length; i++)
@@ -1132,9 +1131,9 @@ namespace Mare
                 var point = cam.WorldToViewportPoint(marks[i]);
                 n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(Mathf.Clamp(point.x, .16f, .84f), Mathf.Clamp(point.y, .32f, .64f));
                 float t = .76f - age[i];
-                n.rectTransform.anchoredPosition = ReduceMotion ? new Vector2(numberSide[i] * 114, 37) :
+                n.rectTransform.anchoredPosition = settings.ReduceMotion ? new Vector2(numberSide[i] * 114, 37) :
                     new Vector2(numberSide[i] * (106 + 73 * t), 12 + 176 * t - 142 * t * t);
-                n.rectTransform.localScale = ReduceMotion ? Vector3.one : Vector3.one * (1 + .22f * Mathf.Exp(-t * 8));
+                n.rectTransform.localScale = settings.ReduceMotion ? Vector3.one : Vector3.one * (1 + .22f * Mathf.Exp(-t * 8));
                 n.color = Alpha(n.color, Mathf.Clamp01(age[i] * 4));
                 if (age[i] <= 0) n.text = "";
             }

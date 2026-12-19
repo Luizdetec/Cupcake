@@ -14,11 +14,11 @@ namespace Mare
         readonly Dictionary<string, AudioClip> clips = new();
         readonly AudioClip[] sounds = new AudioClip[System.Enum.GetValues(typeof(Sfx)).Length];
         float tension;
-        public int Music { get; private set; } = PlayerPrefs.GetInt("music", 6);
-        public int Effects { get; private set; } = PlayerPrefs.GetInt("effects", 8);
+        readonly Settings settings;
 
-        public Soundtrack(GameObject owner)
+        public Soundtrack(GameObject owner, Settings options)
         {
+            settings = options;
             foreach (var clip in Resources.LoadAll<AudioClip>("Clips")) clips[clip.name] = clip;
             foreach (Sfx id in System.Enum.GetValues(typeof(Sfx)))
                 if (!clips.TryGetValue(id.ToString().ToLowerInvariant(), out sounds[(int)id]))
@@ -51,24 +51,16 @@ namespace Mare
             volume = Mathf.MoveTowards(volume, target, dt * 4.5f);
             shore = Mathf.MoveTowards(shore, Mathf.Clamp01(1 - distanceToSea / 20), dt * .77f);
             tension = Mathf.MoveTowards(tension, fighting ? 1 : 0, dt * 1.32f);
-            float gain = Music * .059f * volume * (1 - duck);
+            float gain = settings.Music * .059f * volume * (1 - duck);
             calm.volume = gain * Mathf.Sqrt(1 - tension);
             duel.volume = gain * Mathf.Sqrt(tension);
-            surf.volume = Effects * .024f * volume * shore * (1 - tension);
-        }
-
-        public void Adjust(bool music)
-        {
-            if (music) Music = (Music + 2) % 12;
-            else Effects = (Effects + 2) % 12;
-            PlayerPrefs.SetInt(music ? "music" : "effects", music ? Music : Effects);
-            PlayerPrefs.Save();
+            surf.volume = settings.Effects * .024f * volume * shore * (1 - tension);
         }
 
         public void Play(Sfx id, float gain = 1)
         {
             var clip = sounds[(int)id];
-            if (Effects == 0 || !clip) return;
+            if (settings.Effects == 0 || !clip) return;
             if (id is Sfx.Heavy or Sfx.Riposte or Sfx.Harm or Sfx.Perfect or Sfx.Win) duck = .48f;
             var source = voices[voice++ % voices.Length];
             source.pitch = id switch
@@ -78,7 +70,7 @@ namespace Mare
                 _ => 1
             };
             source.clip = clip;
-            source.volume = gain * Effects * .1f;
+            source.volume = gain * settings.Effects * .1f;
             source.Play();
         }
     }
