@@ -50,6 +50,8 @@ namespace Mare
     public sealed class Rival
     {
         public string Name, Title;
+        // Row in the free arena menu. Empty shows the name.
+        public string Sparring;
         public int Health, Rest;
         public float Pursuit;
         public Strike[] Pattern;
@@ -82,7 +84,7 @@ namespace Mare
     {
         public static readonly Rival DodgeLesson = new()
         {
-            Name = "Mestra Bruma", Title = "A primeira esquiva",
+            Name = "Mestra Bruma", Title = "A primeira esquiva", Sparring = "Aula de esquiva",
             Health = 1, Rest = 33, Pursuit = 2.22f,
             Pattern = new[] { new Strike(Act.Attack, "Golpe de treino", 50, 50, 20, 1.78f, 75f) },
             Armed = false, WonByDodge = true,
@@ -95,7 +97,7 @@ namespace Mare
 
         public static readonly Rival BladeLesson = new()
         {
-            Name = "Mestra Bruma", Title = "Aula de espada",
+            Name = "Mestra Bruma", Title = "Aula de espada", Sparring = "Espada com Bruma",
             Health = 85, Rest = 26, Pursuit = 2.22f,
             Pattern = new[] { new Strike(Act.Attack, "Corte aberto", 45, 34, 9, 1.53f, 69f) },
             TeachesBlade = true,
@@ -153,5 +155,7 @@ namespace Mare
         };
 
         public static readonly Rival[] All = { DodgeLesson, BladeLesson, Lila, Balu, Bento };
+        // The free arena lists them in this order.
+        public static readonly Rival[] Arena = { Lila, Balu, Bento, BladeLesson, DodgeLesson };
     }
 }

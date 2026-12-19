@@ -6,7 +6,7 @@ O conteúdo do jogo é dado em tabelas. Código novo lê a tabela; não compara 
 
 | Para adicionar | Mexa em | E em mais nada de |
 | --- | --- | --- |
-| Rival ou duelo | uma entrada em `Rivals` (`Assets/Game/Rival.cs`) | `Duel.cs`, `Swordplay.cs`, `Hud/` |
+| Rival ou duelo | uma entrada em `Rivals` e nas listas `All` e `Arena` do mesmo arquivo (`Assets/Game/Rival.cs`). O gato dele precisa de `Armed` em `Cats/Look.cs`. A história só chega nele se um `Step` apontar para ele | `Duel.cs`, `Swordplay.cs`, `Hud/`, `CupcakeGame.cs` |
 | Passo da história | uma entrada em `steps` (`Assets/Game/Story.cs`). `Chapter` só cresce no fim: o save guarda o número | `CupcakeGame.cs` |
 | Vizinho | `Person` e uma entrada em `Townsfolk` (`Story.cs`) | `Promenade.cs` |
 | Gato | `Cat` e uma entrada em `Looks` (`Cats/Look.cs`) | `Cats/Costume.cs`, se as peças já existem |
@@ -31,4 +31,4 @@ Com o Editor aberto no projeto, rode `Checks/run.sh`. Ele passa o lint, recompil
 - `Checks/lint.sh` barra os atalhos que as tabelas substituíram. Se ele reclamar, siga a mensagem; não abra exceção na regra.
 - `Checks/golden.txt` é o traço das regras do duelo e `Checks/meshes.txt` o das malhas e poses. Uma refatoração não muda nenhum dos dois. Se a mudança for intencional, rode `Checks/run.sh --bless` e diga no commit quais linhas mudaram e por quê.
 - Bug corrigido ganha um caso em `Checks/Bugs.cs` que falhava antes. Comportamento novo ganha um caso em `Checks/Feel.cs` ou `Checks/Menus.cs`.
-- Um check afirma o que o jogador vê ou ouve. Não mude o que um check afirma para fazê-lo passar.
+- Um check afirma o que o jogador vê ou ouve. Não mude o que um check afirma para fazê-lo passar. Quando o comportamento muda de propósito (um item novo no menu, por exemplo), atualize o check no mesmo commit e diga por quê.

@@ -104,6 +104,8 @@ namespace Mare
             foreach (var rival in Rivals.All)
             {
                 if (opponents.ContainsKey(rival.Cat)) continue;
+                if (!Looks.Of(rival.Cat).Armed)
+                    throw new System.InvalidOperationException($"{rival.Name} luta como {rival.Cat}, que precisa de Armed em Cats/Look.cs.");
                 var rig = opponents[rival.Cat] = new CatRig(root, rival.Cat);
                 blades[rival.Cat] = ink.Trail(rig.Tip, Coral, .4f);
                 rig.Root.gameObject.SetActive(false);

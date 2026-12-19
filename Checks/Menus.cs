@@ -124,7 +124,29 @@ try
     Pick(1);
     Back();
     Lists("Capa sem jogo salvo", "Começar", "Arena livre", "Opções");
-    return "Itens da capa, opções, acessibilidade, arena, pausas e derrota na ordem certa. Dicas da pausa e de Bruma acompanham o controle ao vivo.";
+
+    // No menu in the game is this long yet. A menu with more items than rows must scroll and keep every item reachable.
+    var hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+    var hud = (Hud)typeof(CupcakeGame).GetField("hud", hidden).GetValue(game);
+    int picked = -1;
+    var tall = new Menu("Menu longo", "", "", back: () => typeof(CupcakeGame).GetMethod("Title", hidden).Invoke(game, null));
+    for (int i = 0; i < 9; i++)
+    {
+        int item = i;
+        tall.Add($"Item {item + 1}", () => picked = item);
+    }
+    hud.Open(tall);
+    Frame();
+    Lists("Menu longo, começo", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6");
+    for (int i = 0; i < 8; i++) Frame(new Controls { next = true });
+    Lists("Menu longo, fim", "Item 4", "Item 5", "Item 6", "Item 7", "Item 8", "Item 9");
+    Use();
+    Check(picked == 8, $"Confirmar no último item de um menu longo escolheu o item {picked + 1}");
+    Frame(new Controls { next = true });
+    Lists("Menu longo, volta ao começo", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6");
+    Back();
+    Lists("Capa depois do menu longo", "Começar", "Arena livre", "Opções");
+    return "Um menu com nove itens rola e alcança todos. Itens da capa, opções, acessibilidade, arena, pausas e derrota na ordem certa. Dicas da pausa e de Bruma acompanham o controle ao vivo.";
 }
 finally
 {

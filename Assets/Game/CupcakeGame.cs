@@ -171,16 +171,11 @@ namespace Mare
             Combat.End();
             Mode = ScreenMode.Sparring;
             hud.Display(false, false, false, false);
-            hud.Open(new Menu("Arena livre", "Treine com qualquer rival. Seu progresso na história fica guardado.", Choose,
-                back: Title, backdrop: Backdrop.Harbor)
-            {
-                { Rivals.Lila.Name, () => Spar(Rivals.Lila) },
-                { Rivals.Balu.Name, () => Spar(Rivals.Balu) },
-                { Rivals.Bento.Name, () => Spar(Rivals.Bento) },
-                { "Espada com Bruma", () => Spar(Rivals.BladeLesson) },
-                { "Aula de esquiva", () => Spar(Rivals.DodgeLesson) },
-                { "Voltar", Title }
-            });
+            var menu = new Menu("Arena livre", "Treine com qualquer rival. Seu progresso na história fica guardado.", Choose,
+                back: Title, backdrop: Backdrop.Harbor);
+            foreach (var rival in Rivals.Arena) menu.Add(rival.Sparring ?? rival.Name, () => Spar(rival));
+            menu.Add("Voltar", Title);
+            hud.Open(menu);
         }
 
         void Spar(Rival rival)

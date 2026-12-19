@@ -27,9 +27,11 @@ namespace Mare
         readonly CanvasGroup menuFade;
         readonly Image menuBacking;
         readonly Text heading, sub, help;
+        // A longer menu scrolls through this many rows, so the plaque always fits the screen.
         readonly Row[] rows = new Row[6];
+        readonly Text above, below;
         Menu current;
-        int size;
+        int size, shown, first;
         // A click aimed at the screen this menu replaced must not pick one of its rows.
         float opening, settle, holding;
         Vector2 mouse;
@@ -63,6 +65,8 @@ namespace Mare
                 row.ribbon = Art(row.hit, idle, Center, 0, 0, 490, 72);
                 row.label = Label(row.ribbon.rectTransform, Center, 0, 1, 334, 54, 24, Paper, "", kit.Heavy);
             }
+            above = Label(menu, Center, 0, 0, 60, 26, 18, Gold, "▲", kit.Body);
+            below = Label(menu, Center, 0, 0, 60, 26, 18, Gold, "▼", kit.Body);
             help = Label(menu, Center, 0, -302, 714, 68, 19, Paper, "", kit.Body);
             help.horizontalOverflow = HorizontalWrapMode.Wrap;
             Shadow(help);
@@ -95,17 +99,21 @@ namespace Mare
             Fit(heading, m.Title);
             help.text = m.Help.Text;
             size = m.Items.Count;
-            float half = 218 + (size - 1) * 34;
+            shown = Mathf.Min(size, rows.Length);
+            first = 0;
+            float half = 218 + (shown - 1) * 34;
             plaque.sizeDelta = new Vector2(816, 2 * half);
             help.rectTransform.sizeDelta = new Vector2(cover ? 650 : 714, 68);
             help.rectTransform.anchoredPosition = new Vector2(0, cover ? -333 : 60 - half);
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = rows[i];
-                row.hit.gameObject.SetActive(i < size);
-                if (i >= size) continue;
+                row.hit.gameObject.SetActive(i < shown);
+                if (i >= shown) continue;
                 float y = cover ? -26 - i * 72 : half - 264 - i * 68;
                 row.hit.anchoredPosition = new Vector2(0, y);
+                if (i == 0) above.rectTransform.anchoredPosition = new Vector2(0, y + 46);
+                below.rectTransform.anchoredPosition = new Vector2(0, y - 46);
                 row.hit.sizeDelta = new Vector2(cover ? 432 : 492, 65);
                 row.ribbon.rectTransform.sizeDelta = new Vector2(cover ? 446 : 507, 72);
             }
@@ -121,12 +129,18 @@ namespace Mare
         void Refresh()
         {
             if (!Visible) return;
-            for (int i = 0; i < size; i++)
+            Scroll();
+            for (int i = 0; i < shown; i++)
             {
-                Fit(rows[i].label, current.Items[i].Label);
-                rows[i].focus = i == current.Selected ? 1 : 0;
+                Fit(rows[i].label, current.Items[first + i].Label);
+                rows[i].focus = first + i == current.Selected ? 1 : 0;
             }
+            above.enabled = first > 0;
+            below.enabled = first + shown < size;
         }
+
+        // Keeps the selected item inside the rows on screen.
+        void Scroll() => first = Mathf.Clamp(first, Mathf.Max(0, current.Selected - shown + 1), Mathf.Min(current.Selected, size - shown));
 
         public void Tick(float dt)
         {
@@ -142,10 +156,10 @@ namespace Mare
             float t = opening / .2f;
             menuFade.alpha = 1 - .36f * t;
             menu.localScale = Vector3.one * (1 - .027f * t * t);
-            for (int i = 0; i < size; i++)
+            for (int i = 0; i < shown; i++)
             {
                 var row = rows[i];
-                bool active = i == current.Selected;
+                bool active = first + i == current.Selected;
                 row.focus = Mathf.MoveTowards(row.focus, active ? 1 : 0, dt * 9);
                 row.pulse = Mathf.Max(0, row.pulse - dt);
                 row.ribbon.sprite = active ? sel : idle;
@@ -190,14 +204,15 @@ namespace Mare
             if (mouse != c.pointer || c.click)
             {
                 mouse = c.pointer;
-                for (int i = 0; i < size; i++)
+                for (int i = 0; i < shown; i++)
                 {
                     if (!RectTransformUtility.RectangleContainsScreenPoint(rows[i].hit, mouse)) continue;
-                    selected = i;
+                    selected = first + i;
                     clicked = c.click && settle <= 0;
                     break;
                 }
             }
+            Scroll();
             var item = open.Items[selected];
             System.Action act = null;
             Tap? tap = selected != before ? Tap.Move : null;
@@ -221,7 +236,7 @@ namespace Mare
             if (current == open && item.Value != null && item.Label != was)
             {
                 tap = Tap.Change;
-                rows[selected].pulse = ValuePulse;
+                rows[selected - first].pulse = ValuePulse;
             }
             if (tap != null) sound.Play(tap.Value);
             if (current == open) Refresh();

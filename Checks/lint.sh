@@ -13,8 +13,10 @@ rule "ação, sinal ou som escrito como texto: use Act ou Cue (Duel.cs) ou Sfx (
 rule "PlayerPrefs fora do dono: use Settings (Settings.cs) ou Progress (Progress.cs)" 'PlayerPrefs\.' 'Settings\.cs|Progress\.cs'
 # What differs per duel lives in Rival.cs as data. Branching on a duel number brings back the switches it replaced.
 rule "duelo escolhido por número: leia o campo do Rival (Rival.cs)" '\b[Rr]ound\b *(==|!=|<=|>=|<|>|switch\b)' '^$'
+# Asking which rival this is, is the duel number again under another name. Give Rival a field with a neutral default.
+rule "rival comparado pela identidade: leia um campo do Rival (Rival.cs)" '(==|!=|\b(is|or|and|not|case))\s*Rivals\.[A-Z]|Rivals\.[A-Z]\w*\s*(==|!=|=>|\b(or|and)\b)' '^$'
 # What differs per chapter step lives in the Story.cs table. Comparing or switching on a Chapter elsewhere brings back the scattered switches.
-rule "capítulo comparado fora da tabela: leia o campo do Step (Story.cs)" '(==|!=|<|>|\b(is|or|and|not|case))\s*Chapter\.[A-Z]|Chapter\.[A-Z]\w*\s*(==|!=|<|>|=>|\b(or|and)\b)' 'Story\.cs'
+rule "capítulo comparado fora da tabela: leia o campo do Step (Story.cs)" '(==|!=|<=|>=|<|>|\b(is|or|and|not|case))\s*Chapter\.[A-Z]|Chapter\.[A-Z]\w*\s*(==|!=|<=|>=|<|>|=>|\b(or|and)\b)' 'Story\.cs'
 # What differs per cat lives in the Cats/Look.cs table. Comparing or switching on a Cat elsewhere brings back the scattered branches.
 rule "gato comparado fora da tabela: leia o campo do Look (Cats/Look.cs)" '(==|!=|\b(is|or|and|not|case))\s*Cat\.[A-Z]|Cat\.[A-Z]\w*\s*(==|!=|=>|\b(or|and)\b)' 'Cats/Look\.cs'
 # Control names live in the Hint.cs table. A name typed into a sentence keeps the old key after a rebinding.
