@@ -73,7 +73,7 @@ namespace Mare
             Tip = Pivot(weapon, "Blade tip", suit.Point);
             clock = .271f * ((variant * 5) % 13);
             previousHeading = Root.forward;
-            Pose(0, Vector3.zero, false, "idle", 0, 0);
+            Pose(0, Vector3.zero, false, Act.Idle, 0, 0);
         }
 
         static Transform Pivot(Transform parent, string name, Vector3 at)
@@ -88,9 +88,9 @@ namespace Mare
         Vector3 lastVelocity, worldAcceleration, dodgeAxis, leftFoot, rightFoot, leftHand, rightHand;
         Quaternion lastSword = Quaternion.identity;
         float gaitSpeed, guard, stagger, actionTime = 1, tailDrag, tailTurn, scarfDrag, scarfTurn, talking;
-        string lastAction = "idle";
+        Act lastAction = Act.Idle;
 
-        public void Pose(float dt, Vector3 worldVelocity, bool armed, string action, float phase, float flash,
+        public void Pose(float dt, Vector3 worldVelocity, bool armed, Act action, float phase, float flash,
             Vector3? targetWorld = null)
         {
             bool hold = dt <= 0 && lastFlash >= 0;
@@ -105,15 +105,15 @@ namespace Mare
             if (hold) return;
             clock += dt;
             float p = Clamp01(phase);
-            bool dodging = action == "dodge";
-            bool striking = action is "attack" or "reverse" or "thrust" or "counter" or "spin";
+            bool dodging = action == Act.Dodge;
+            bool striking = action.IsStrike();
             bool changed = action != lastAction;
             lastAction = action;
             actionTime = changed ? dt : Min(1, actionTime + dt);
             // Blend only the entrance. A strike must reach its authored pose on the contact tick.
             float carry = (1 - Ramp(0, .091f, actionTime)) * Exp(-31 * dt);
             if (striking) carry *= 1 - Ramp(.10f, .27f, p);
-            if (action == "hurt" || action == "down") carry *= .52f;
+            if (action == Act.Hurt || action == Act.Down) carry *= .52f;
 
             Vector3 v = Root.InverseTransformDirection(worldVelocity);
             v.y = 0;
@@ -128,7 +128,7 @@ namespace Mare
                 var force = Vector3.ClampMagnitude((worldVelocity - lastVelocity) / (dt * 32), 1);
                 worldAcceleration = Vector3.Lerp(worldAcceleration, force, 1 - Exp(-17 * dt));
                 float slowing = (lastVelocity.magnitude - speed) / dt;
-                float load = action == "idle" ? Ramp(6, 38, slowing) * Ramp(.6f, 3, lastVelocity.magnitude) : 0;
+                float load = action == Act.Idle ? Ramp(6, 38, slowing) * Ramp(.6f, 3, lastVelocity.magnitude) : 0;
                 bracing = Lerp(bracing, load, 1 - Exp(-dt * (load > bracing ? 23 : 10)));
             }
             Vector3 acceleration = Root.InverseTransformDirection(worldAcceleration);
@@ -141,8 +141,8 @@ namespace Mare
             else
                 dodgeAxis = Vector3.Lerp(dodgeAxis, travel, 1 - Exp(-16 * dt));
 
-            bool landed = airborne && action == "idle";
-            airborne = action == "jump";
+            bool landed = airborne && action == Act.Idle;
+            airborne = action == Act.Jump;
             landing = landed ? 1 : MoveTowards(landing, 0, 5.7f * dt);
             float compression = landing * landing;
             float tuck = airborne ? Ramp(.035f, .39f, p) * (1 - Ramp(.54f, .94f, p)) : 0;
@@ -151,22 +151,22 @@ namespace Mare
             float brake = dodging ? Ramp(0, .105f, p) * (1 - Ramp(.13f, .37f, p)) : 0;
             float dart = dodging ? Ramp(.035f, .26f, p) * (1 - Ramp(.55f, .97f, p)) : 0;
             float recover = dodging ? Ramp(.53f, .72f, p) * (1 - Ramp(.76f, 1, p)) : 0;
-            float hurt = action == "hurt" ? Ramp(0, .13f, p) * (1 - Ramp(.19f, .95f, p)) : 0;
-            float fall = action == "down" ? Ramp(.025f, .62f, p) : 0;
+            float hurt = action == Act.Hurt ? Ramp(0, .13f, p) * (1 - Ramp(.19f, .95f, p)) : 0;
+            float fall = action == Act.Down ? Ramp(.025f, .62f, p) : 0;
             stagger = Max(hurt, stagger * Exp(-15 * dt));
             float recoil = Max(stagger, Clamp01(flash * 1.17f)) * (1 - fall);
             guard = MoveTowards(guard, armed ? 1 : 0, 9 * dt);
-            applause = MoveTowards(applause, action == "cheer" ? 1 : 0, dt * 6.4f);
+            applause = MoveTowards(applause, action == Act.Cheer ? 1 : 0, dt * 6.4f);
             float cheer = applause * (.52f + .48f * Sin(clock * 8.5f));
             float breath = Sin(clock * 2.95f);
-            talking = MoveTowards(talking, action == "talk" ? 1 : 0, dt * 6);
+            talking = MoveTowards(talking, action == Act.Talk ? 1 : 0, dt * 6);
             float gesture = talking * (.68f + .32f * Sin(clock * 5.7f));
             float syllable = talking * Ramp(-.85f, -.34f, Sin(clock * 4.7f))
                 * (.53f + .47f * Sin(clock * 23 + .8f * Sin(clock * 7)));
 
             Vector3 goal = targetWorld.HasValue ? Root.InverseTransformPoint(targetWorld.Value) : new Vector3(0, 1, 1.58f);
             var cut = new Cut(action, p, suit.Role, goal, striking);
-            bool groundMotion = action is "idle" or "attack" or "reverse" or "thrust" or "counter" or "spin" or "talk";
+            bool groundMotion = striking || action is Act.Idle or Act.Talk;
             AdvanceStride(dt, speed, groundMotion);
             float run = Max(walking, .70f * pivot) * (1 - Max(Max(brake, Max(dart, recover)), Max(fall, recoil)))
                 * (1 - .88f * cut.Power) * (airborne ? 0 : 1);
@@ -204,7 +204,7 @@ namespace Mare
                 + 12 * cut.Side * cut.Load - 9 * cut.Side * cut.Drive;
             Quaternion coat = Quaternion.Euler(pitch, twist, roll);
 
-            float look = targetWorld.HasValue && action != "cheer" ? Clamp(Atan2(goal.x, goal.z) * Rad2Deg, -53, 53)
+            float look = targetWorld.HasValue && action != Act.Cheer ? Clamp(Atan2(goal.x, goal.z) * Rad2Deg, -53, 53)
                 : lead + 4 * idleShift;
             neckYaw = MoveTowards(neckYaw, look, 505 * dt);
             float gaze = neckYaw;
@@ -402,7 +402,7 @@ namespace Mare
             foot.y += (Max(0, toeAngle) * .200f - Min(0, toeAngle) * .102f) * Deg2Rad * (1 - fall);
             shoe = track * Quaternion.Euler(toeAngle, (8 - 4 * run) * side + turn, 8 * fall);
             ref Support support = ref (side < 0 ? ref leftSupport : ref rightSupport);
-            bool plant = t < supportTime && run > .22f && cut.Power < .08f && !airborne && lastAction != "dodge";
+            bool plant = t < supportTime && run > .22f && cut.Power < .08f && !airborne && lastAction != Act.Dodge;
             Plant(ref support, ref foot, ref shoe, plant, Ramp(.22f, .68f, run), swing);
             return foot;
         }
@@ -472,20 +472,20 @@ namespace Mare
             readonly Vector3 target;
             readonly bool thrust, whirl;
 
-            public Cut(string action, float p, Cat role, Vector3 goal, bool striking)
+            public Cut(Act action, float p, Cat role, Vector3 goal, bool striking)
             {
                 this = default;
                 Axis = Vector3.forward;
                 if (!striking) return;
-                thrust = action == "thrust";
-                whirl = action == "spin";
-                Side = action is "reverse" or "counter" ? -1 : 1;
+                thrust = action == Act.Thrust;
+                whirl = action == Act.Spin;
+                Side = action is Act.Reverse or Act.Counter ? -1 : 1;
                 (windYaw, windPitch, endYaw, endPitch) = action switch
                 {
-                    "reverse" => (-65, 54, 107, -20),
-                    "counter" => (-28, 74, 80, -29),
-                    "thrust" => (2, 5, -8, -6),
-                    "spin" => (91, 20, 0, 0),
+                    Act.Reverse => (-65, 54, 107, -20),
+                    Act.Counter => (-28, 74, 80, -29),
+                    Act.Thrust => (2, 5, -8, -6),
+                    Act.Spin => (91, 20, 0, 0),
                     _ => (82, 65, -101, -20)
                 };
                 // Duel's warning reaches .38 and the strike resolves at .42 for every pattern.

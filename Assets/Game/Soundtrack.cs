@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace Mare
 {
+    public enum Sfx { Bell, Chain, Charge, Click, Deck, Dodge, Guard, Harm, Heavy, Hit, Jump, Lose, Perfect, Pickup, Plink, Riposte, Roll, Step, Swing, Whirl, Win }
+
     public sealed class Soundtrack
     {
         readonly AudioSource calm, duel, surf;
@@ -10,6 +12,7 @@ namespace Mare
         int voice;
         float shore, duck, volume;
         readonly Dictionary<string, AudioClip> clips = new();
+        readonly AudioClip[] sounds = new AudioClip[System.Enum.GetValues(typeof(Sfx)).Length];
         float tension;
         public int Music { get; private set; } = PlayerPrefs.GetInt("music", 6);
         public int Effects { get; private set; } = PlayerPrefs.GetInt("effects", 8);
@@ -17,6 +20,9 @@ namespace Mare
         public Soundtrack(GameObject owner)
         {
             foreach (var clip in Resources.LoadAll<AudioClip>("Clips")) clips[clip.name] = clip;
+            foreach (Sfx id in System.Enum.GetValues(typeof(Sfx)))
+                if (!clips.TryGetValue(id.ToString().ToLowerInvariant(), out sounds[(int)id]))
+                    Debug.LogError($"Sfx.{id} has no clip in Resources/Clips");
             calm = Loop(owner, "port");
             duel = Loop(owner, "arena");
             surf = Loop(owner, "surf");
@@ -59,15 +65,16 @@ namespace Mare
             PlayerPrefs.Save();
         }
 
-        public void Play(string name, float gain = 1)
+        public void Play(Sfx id, float gain = 1)
         {
-            if (Effects == 0 || !clips.TryGetValue(name, out var clip)) return;
-            if (name is "heavy" or "riposte" or "harm" or "perfect" or "win") duck = .48f;
+            var clip = sounds[(int)id];
+            if (Effects == 0 || !clip) return;
+            if (id is Sfx.Heavy or Sfx.Riposte or Sfx.Harm or Sfx.Perfect or Sfx.Win) duck = .48f;
             var source = voices[voice++ % voices.Length];
-            source.pitch = name switch
+            source.pitch = id switch
             {
-                "step" or "deck" => Random.Range(.87f, 1.14f),
-                "hit" or "swing" or "dodge" or "harm" => Random.Range(.91f, 1.085f),
+                Sfx.Step or Sfx.Deck => Random.Range(.87f, 1.14f),
+                Sfx.Hit or Sfx.Swing or Sfx.Dodge or Sfx.Harm => Random.Range(.91f, 1.085f),
                 _ => 1
             };
             source.clip = clip;

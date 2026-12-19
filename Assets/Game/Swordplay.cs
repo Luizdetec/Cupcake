@@ -28,7 +28,7 @@ namespace Mare
         readonly struct PoseSample
         {
             public readonly Vector2 position;
-            readonly string action;
+            readonly Act action;
             readonly float phase;
 
             public PoseSample(Fighter fighter)
@@ -51,7 +51,7 @@ namespace Mare
         public float Distance => Vector3.Distance(hero.Root.position, opponent.Root.position);
         Vector3 kickDirection;
         float sinceHit, kick;
-        string winningCut;
+        Act? winningCut;
         float lastPhase;
         public Vector3 Impulse => ReduceMotion ? Vector3.zero : kickDirection * (kick * Mathf.Exp(-24 * sinceHit) * Mathf.Cos(76 * sinceHit));
         public float Zoom { get; private set; }
@@ -102,46 +102,46 @@ namespace Mare
             opponent.Place(Center + oldRival.position.XZ(), -90);
             enemyBlade.Clear();
             enemyBlade.emitting = false;
-            sound.Play("bell", .64f);
+            sound.Play(Sfx.Bell, .64f);
         }
 
-        void React(string cue, Vector2 from, Vector2 to, int damage)
+        void React(Cue cue, Vector2 from, Vector2 to, int damage)
         {
             var point = Center + to.XZ(1.02f);
             var direction = (to - from).normalized;
             switch (cue)
             {
-                case "dodge":
+                case Cue.Dodge:
                     ink.StartWake(Center + from.XZ(), false);
                     ink.Spray(Center + from.XZ(.35f), Mint, 10, .57f);
-                    sound.Play("dodge", .67f);
+                    sound.Play(Sfx.Dodge, .67f);
                     if (Round < 0 && Fight.Warning && Fight.Threatened && !Fight.PerfectWindow)
                         hud.Notify("Cedo! Espere o AGORA.", Gold, 1.35f);
                     break;
-                case "art":
-                    if (Fight.Hero.Action == "counter") ink.StartWake(Center + from.XZ(), true);
-                    sound.Play(Fight.Hero.Action == "spin" ? "whirl" : "charge", .54f);
+                case Cue.Art:
+                    if (Fight.Hero.Action == Act.Counter) ink.StartWake(Center + from.XZ(), true);
+                    sound.Play(Fight.Hero.Action == Act.Spin ? Sfx.Whirl : Sfx.Charge, .54f);
                     ink.Wave(Center + from.XZ(.11f), Gold, .96f);
                     break;
-                case "swing":
-                    sound.Play("swing", .48f);
-                    if (Fight.Hero.Action == "spin" && from == Fight.Hero.Position)
+                case Cue.Swing:
+                    sound.Play(Sfx.Swing, .48f);
+                    if (Fight.Hero.Action == Act.Spin && from == Fight.Hero.Position)
                         ink.Whirl(Center + from.XZ());
                     break;
-                case "chain":
+                case Cue.Chain:
                     hud.Notify("Elo de maré!", Mint, .69f);
-                    sound.Play("chain", .31f);
+                    sound.Play(Sfx.Chain, .31f);
                     break;
-                case "flank":
-                    sound.Play("plink", .24f);
+                case Cue.Flank:
+                    sound.Play(Sfx.Plink, .24f);
                     break;
-                case "practice":
-                    sound.Play("guard", .35f);
+                case Cue.Practice:
+                    sound.Play(Sfx.Guard, .35f);
                     if (!Fight.Warning && Fight.Art1Ready >= 1)
                         hud.Notify(Controls.UsingPad ? "X   Use a Estocada!" : "Clique esquerdo   Estocada!", Gold, .8f);
                     break;
-                case "perfect":
-                    sound.Play("perfect", .82f);
+                case Cue.Perfect:
+                    sound.Play(Sfx.Perfect, .82f);
                     Applause = 1;
                     ink.Starburst(Center + from.XZ(.76f), Mint);
                     ink.Wave(Center + from.XZ(.13f), Mint, 2.2f);
@@ -150,17 +150,17 @@ namespace Mare
                     beat = .31f;
                     Zoom = .32f;
                     break;
-                case "hit":
-                case "harm":
-                    bool hurt = cue == "harm";
+                case Cue.Hit:
+                case Cue.Harm:
+                    bool hurt = cue == Cue.Harm;
                     if (hurt && Round < 0 && Fight.Hero.Hp > 0)
                         hud.Notify("Esquive no AGORA", Gold, 1.3f);
                     bool strong = damage >= 15;
                     var color = hurt ? Coral : strong ? Gold : Mint;
-                    bool counter = !hurt && Fight.Hero.Action == "counter";
+                    bool counter = !hurt && Fight.Hero.Action == Act.Counter;
                     bool block = !hurt && damage == 2 && Fight.Guarded && Fight.Rival.Hp > 0;
-                    bool finish = !hurt && Fight.Hero.Action == "spin";
-                    sound.Play(hurt ? "harm" : counter ? "riposte" : block ? "guard" : strong ? "heavy" : "hit", .79f);
+                    bool finish = !hurt && Fight.Hero.Action == Act.Spin;
+                    sound.Play(hurt ? Sfx.Harm : counter ? Sfx.Riposte : block ? Sfx.Guard : strong ? Sfx.Heavy : Sfx.Hit, .79f);
                     hud.Number(point - Vector3.up, damage, hurt, direction.x, block);
                     if (block) ink.Parry(point, direction.XZ());
                     else
@@ -184,11 +184,11 @@ namespace Mare
                         held = .089f;
                     }
                     break;
-                case "counter":
+                case Cue.Counter:
                     hud.Notify("Contra-ataque!", Gold, .94f);
                     ink.Starburst(point, Gold);
                     break;
-                case "break":
+                case Cue.Break:
                     Applause = 1;
                     hud.Notify("Guarda quebrada", Gold, .73f);
                     break;
@@ -226,12 +226,12 @@ namespace Mare
                 Fight.Step(dodge ? dodgeMove : c.move, dodge, thrust, spin, c.aim);
                 if (!tell && Fight.Warning)
                 {
-                    sound.Play("bell", .37f);
-                    if (Fight.Rival.Action == "spin") sound.Play("whirl", .38f);
+                    sound.Play(Sfx.Bell, .37f);
+                    if (Fight.Rival.Action == Act.Spin) sound.Play(Sfx.Whirl, .38f);
                 }
                 if (Fight.DodgeNow && !wasReady)
-                    sound.Play("plink", .48f);
-                if (before < 1 && Fight.Art2Ready >= 1) sound.Play("plink", .49f);
+                    sound.Play(Sfx.Plink, .48f);
+                if (before < 1 && Fight.Art2Ready >= 1) sound.Play(Sfx.Plink, .49f);
                 dodge = thrust = spin = false;
                 time -= Tick;
                 if (held > 0)
@@ -252,7 +252,7 @@ namespace Mare
                 {
                     Applause = 1;
                     ink.Celebrate(Center + Fight.Hero.Position.XZ());
-                    sound.Play("chain", .55f);
+                    sound.Play(Sfx.Chain, .55f);
                 }
             }
             Focus = ReduceFlashes || ReduceMotion ? 0 :
@@ -267,16 +267,16 @@ namespace Mare
             float blend = time / Tick;
             var position = Vector2.Lerp(previous.position, fighter.Position, blend) + recoil;
             actor.Root.position = Center + position.XZ();
-            Vector3 heading = fighter.Action == "cheer" && finalPose > .42f
+            Vector3 heading = fighter.Action == Act.Cheer && finalPose > .42f
                 ? Vector3.back : fighter.Facing.XZ();
             float phase = finalPose > 0 ? Mathf.Clamp01(finalPose * 1.75f) : previous.Phase(fighter, blend);
-            string action = fighter.Action;
+            Act action = fighter.Action;
             if (actor == hero && winningCut != null && finalPose < .42f)
             {
-                action = winningCut;
+                action = winningCut.Value;
                 phase = Mathf.Lerp(lastPhase, 1, Mathf.Max(0, finalPose - .09f) / .33f);
             }
-            bool striking = action is "attack" or "reverse" or "spin" or "counter" or "thrust";
+            bool striking = action.IsStrike();
             actor.Turn(heading, dt, finalPose == 0, striking);
             Vector2 target = fighter == Fight.Hero ? Fight.Rival.Position : Fight.Hero.Position;
             if (fighter == Fight.Hero && Fight.Aiming)

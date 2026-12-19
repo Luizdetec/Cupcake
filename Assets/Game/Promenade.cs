@@ -151,7 +151,7 @@ namespace Mare
                 Vector3 toHero = Position - homes[i];
                 float yaw = toHero.sqrMagnitude < 7 ? Mathf.Atan2(toHero.x, toHero.z) * Mathf.Rad2Deg : 193 + Mathf.Sin(time + i) * 15;
                 cat.Turn(Quaternion.Euler(0, yaw, 0) * Vector3.forward, dt);
-                cat.Pose(dt, Vector3.zero, false, partnerSpeaking && Nearest == i ? "talk" : "idle", 0, 0);
+                cat.Pose(dt, Vector3.zero, false, partnerSpeaking && Nearest == i ? Act.Talk : Act.Idle, 0, 0);
             }
             for (int i = 0; i < crowd.Length; i++)
             {
@@ -165,7 +165,7 @@ namespace Mare
                 var seat = cat.Root.position;
                 seat.y = .47f + i % 6 / 3 * .68f + jump;
                 cat.Root.position = seat;
-                cat.Pose(dt, Vector3.zero, false, excited ? "cheer" : "idle", Mathf.Repeat(rhythm, 1), 0);
+                cat.Pose(dt, Vector3.zero, false, excited ? Act.Cheer : Act.Idle, Mathf.Repeat(rhythm, 1), 0);
             }
             for (int i = 0; i < charts.Length; i++)
             {
@@ -189,7 +189,7 @@ namespace Mare
             conversationOffset = Vector3.Lerp(conversationOffset, offset, 1 - Mathf.Exp(-dt * 14));
             hero.Root.position = Position + conversationOffset;
             hero.Turn(aim.XZ(), dt);
-            hero.Pose(dt, Vector3.zero, false, speaking ? "talk" : "idle", 0, 0);
+            hero.Pose(dt, Vector3.zero, false, speaking ? Act.Talk : Act.Idle, 0, 0);
         }
 
         public int Move(Controls input, CatRig hero, float dt)
@@ -210,17 +210,17 @@ namespace Mare
             if (!aiming && !Dashing && Vector2.Dot(facing, velocity) > 0)
                 facing = Vector2.Lerp(facing, velocity / Footwork.RunSpeed, .26f);
             hero.Turn(facing.XZ(), dt, aiming);
-            string motion = dash > 0 ? "dodge" : rising != 0 ? "jump" : "idle";
+            Act motion = dash > 0 ? Act.Dodge : rising != 0 ? Act.Jump : Act.Idle;
             float phase = dash > 0 ? 1 - dash / .27f : Mathf.Clamp01(.5f - rising / 17.5f);
             hero.Pose(dt, Velocity, false, motion, phase, 0);
             const float plantSpeed = .71f * Footwork.RunSpeed;
-            bool braking = running && motion == "idle" && incoming.magnitude >= plantSpeed &&
+            bool braking = running && motion == Act.Idle && incoming.magnitude >= plantSpeed &&
                 velocity.magnitude < plantSpeed && Vector2.Dot(input.move, incoming) <= 0;
             if (braking && !hud.ReduceMotion) ink.Scuff(Position, incoming.normalized.XZ());
             stepDelay -= dt;
-            if (motion == "idle" && (braking || hero.Footfall) && stepDelay <= 0)
+            if (motion == Act.Idle && (braking || hero.Footfall) && stepDelay <= 0)
             {
-                sound.Play(Position.x > 27 || Floor > 0 ? "deck" : "step",
+                sound.Play(Position.x > 27 || Floor > 0 ? Sfx.Deck : Sfx.Step,
                     braking ? .43f : Mathf.Lerp(.16f, .35f, velocity.magnitude / Footwork.RunSpeed));
                 stepDelay = .09f;
             }
@@ -240,8 +240,8 @@ namespace Mare
                 dash = .27f;
                 cooldown = DashCooldown;
                 dashBuffer = 0;
-                sound.Play("dodge", .65f);
-                sound.Play("roll", .32f);
+                sound.Play(Sfx.Dodge, .65f);
+                sound.Play(Sfx.Roll, .32f);
                 ink.StartWake(Position, false);
                 ink.Spray(Position + Vector3.up * .4f, Ink.Mint, 8, .6f);
             }
@@ -259,7 +259,7 @@ namespace Mare
             {
                 rising = 8.75f;
                 jumpBuffer = grace = 0;
-                sound.Play("jump", .65f);
+                sound.Play(Sfx.Jump, .65f);
             }
             var wanted = velocity;
             pos += velocity * dt;
@@ -314,7 +314,7 @@ namespace Mare
             {
                 if (rising < -4)
                 {
-                    sound.Play(pos.x > 27 || Floor > 0 ? "deck" : "step", .77f);
+                    sound.Play(pos.x > 27 || Floor > 0 ? Sfx.Deck : Sfx.Step, .77f);
                     ink.Spray(pos.XZ(Floor + .1f), Ink.Paper, 6, .35f);
                 }
                 rising = 0;
@@ -332,7 +332,7 @@ namespace Mare
                 if (!item.gameObject.activeSelf || Vector3.Distance(item.position, Position + Vector3.up * .72f) > .79f) continue;
                 item.gameObject.SetActive(false);
                 Pages++;
-                sound.Play("pickup");
+                sound.Play(Sfx.Pickup);
                 ink.Spray(item.position, Ink.Gold, 21, 1.1f);
                 hud.Notify(Pages == 5 ? "Carta náutica completa!" : $"Pedaço de mapa   {Pages}/5", Ink.Gold);
                 return 1 << i;

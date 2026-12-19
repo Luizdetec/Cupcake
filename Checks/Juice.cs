@@ -89,7 +89,7 @@ try
     Back();
     Pick(1);
     Frame(new Controls { pointer = new Vector2(615, 345), click = true });
-    Check(combat.Fight.Hero.Action == "thrust", "Clique direto na arena não iniciou a Estocada");
+    Check(combat.Fight.Hero.Action == Act.Thrust, "Clique direto na arena não iniciou a Estocada");
     Back();
     Pick(4);
     return "Avisos clicáveis, pausa, acessibilidade, contra-ataque e retomada da mira a 30, 60 e 120 Hz. Cliques diretos e simultâneos com J.";

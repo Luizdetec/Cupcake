@@ -1011,7 +1011,7 @@ namespace Mare
             }
 
             string message;
-            if (end || dodge || dodged || d.Hero.Action == "dodge") message = "";
+            if (end || dodge || dodged || d.Hero.Action == Act.Dodge) message = "";
             else if (lesson)
             {
                 if (d.Warning && !threatened) message = "Espere Bruma se aproximar sem se mover.";

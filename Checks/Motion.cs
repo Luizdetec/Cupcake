@@ -24,7 +24,7 @@ try
     {
         float dt = 1f / hz;
         cat.Place(Vector3.zero, 90);
-        cat.Pose(dt, Vector3.zero, false, "idle", 0, 0);
+        cat.Pose(dt, Vector3.zero, false, Act.Idle, 0, 0);
         var velocity = Vector2.zero;
         int steps = 0, planted = 0;
         float slip = 0, peakTurn = 0;
@@ -44,7 +44,7 @@ try
                 cat.Root.position += velocity.XZ() / 120;
             }
             cat.Turn(facing, dt, strafe);
-            cat.Pose(dt, velocity.XZ(), false, "idle", 0, 0);
+            cat.Pose(dt, velocity.XZ(), false, Act.Idle, 0, 0);
 
             float turn = Quaternion.Angle(prevCoat, coat.rotation);
             peakTurn = Mathf.Max(peakTurn, turn);

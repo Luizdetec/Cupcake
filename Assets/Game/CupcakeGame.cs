@@ -103,7 +103,7 @@ namespace Mare
             hero.Place(spawn, 136);
             lookAhead = Vector3.zero;
             cursorNearHero = false;
-            hero.Pose(.05f, Vector3.zero, false, "idle", 0, 0);
+            hero.Pose(.05f, Vector3.zero, false, Act.Idle, 0, 0);
             hud.Display(true, false, false, false);
             snap = true;
         }
@@ -126,7 +126,7 @@ namespace Mare
         {
             Line part = conversation[line];
             hud.Talk(part.Who, part.Text, part.Face);
-            sound.Play("click", .48f);
+            sound.Play(Sfx.Click, .48f);
         }
 
         void AdvanceText(Controls c)
@@ -148,7 +148,7 @@ namespace Mare
                 }
                 if (Stage is Chapter.Sailing or Chapter.Complete) { Sail(); return; }
                 Stage++;
-                sound.Play("pickup");
+                sound.Play(Sfx.Pickup);
                 Save();
             }
             Mode = ScreenMode.City;
@@ -180,7 +180,7 @@ namespace Mare
         {
             Mode = ScreenMode.Result;
             bool won = Combat.Fight.Won;
-            sound.Play(won ? "win" : "lose", .71f);
+            sound.Play(won ? Sfx.Win : Sfx.Lose, .71f);
             string name = won ? "Vitória!" : "Queda na arena";
             string message;
             if (!won) message = Combat.Round switch
@@ -224,7 +224,7 @@ namespace Mare
             town.Boat.position = dock;
             hud.Display(false, false, false, true);
             hud.Sail("", 0);
-            sound.Play("win", .7f);
+            sound.Play(Sfx.Win, .7f);
         }
 
         void Departure(float dt, Controls c)
@@ -234,11 +234,11 @@ namespace Mare
             town.Boat.position = dock + new Vector3(28 * travel, .057f * Mathf.Sin(clock * 2), travel * 2);
             var landing = town.Boat.TransformPoint(1.14f, .69f, -.36f);
             float jump = Mathf.Clamp01(seaTime / .83f);
-            if (seaTime <= dt) sound.Play("jump", .6f);
-            if (seaTime >= .83f && seaTime - dt < .83f) sound.Play("deck", .83f);
+            if (seaTime <= dt) sound.Play(Sfx.Jump, .6f);
+            if (seaTime >= .83f && seaTime - dt < .83f) sound.Play(Sfx.Deck, .83f);
             hero.Root.position = Vector3.Lerp(embark, landing, jump) + Vector3.up * (6.7f * jump * (1 - jump));
             hero.Root.rotation = town.Boat.rotation * Quaternion.Euler(0, 90 + 25 * jump, 0);
-            hero.Pose(dt, Vector3.zero, false, jump < 1 ? "jump" : "idle", jump, 0);
+            hero.Pose(dt, Vector3.zero, false, jump < 1 ? Act.Jump : Act.Idle, jump, 0);
             hud.Sail(seaTime < 3.5f ? "Terceira chaminé depois da peixaria." : seaTime < 7 ? "Foi um bom endereço." : "Agora, o mundo.", seaTime);
             if (seaTime < 11 && !(c.use && seaTime > 1.1f)) return;
             Stage = Chapter.Complete;
@@ -319,7 +319,7 @@ namespace Mare
             int prior = hud.Selected;
             int pick = hud.Select(c);
             if (Mode == ScreenMode.Accessibility && hud.Selected != prior) ExplainOption();
-            if (hud.Selected != prior || pick >= 0 || c.back) sound.Play("click", .55f);
+            if (hud.Selected != prior || pick >= 0 || c.back) sound.Play(Sfx.Click, .55f);
             if (pick < 0 && !c.back) return;
             switch (Mode)
             {

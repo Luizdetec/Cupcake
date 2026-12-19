@@ -33,7 +33,7 @@ namespace Mare
             course = Vector3.forward;
             leftSupport = rightSupport = default;
             independentAim = airborne = backpedal = false;
-            lastAction = "idle";
+            lastAction = Act.Idle;
             actionTime = 1;
         }
 

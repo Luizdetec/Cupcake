@@ -23,8 +23,8 @@ namespace Mare
         {
             if (wakeCount == 0) return;
             float age = clock - wakeStart;
-            bool moving = riposte ? duel?.Hero.Action == "counter" && duel.Hero.Phase <= .42f :
-                age <= .245f && (duel == null || duel.Hero.Action == "dodge");
+            bool moving = riposte ? duel?.Hero.Action == Act.Counter && duel.Hero.Phase <= .42f :
+                age <= .245f && (duel == null || duel.Hero.Action == Act.Dodge);
             if (moving) lastWakePoint = clock;
             float fade = 1 - Mathf.SmoothStep(0, 1, (clock - lastWakePoint) / .22f);
             if (ReduceMotion || fade <= 0) { wakeCount = 0; return; }

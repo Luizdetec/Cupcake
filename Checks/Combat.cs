@@ -10,7 +10,7 @@ void Check(bool condition,string message)
 
 var backward = new Duel(3);
 int ripostes = 0;
-backward.Cue += (kind,a,b,damage) => { if(kind=="counter") ripostes++; };
+backward.Cue += (kind,a,b,damage) => { if(kind==Cue.Counter) ripostes++; };
 for(int tick=0;tick<240 && backward.WarningProgress<.85f;tick++)
     backward.Step(Vector2.zero,false,false,false);
 backward.Step(Vector2.zero,true,false,false);
@@ -38,7 +38,7 @@ Check(strafe.Hero.Velocity.y > Footwork.DuelSpeed && strafe.Hero.Facing == Vecto
 
 var aimed = new Duel(0);
 for (int i=0; i<65; i++) aimed.Step(Vector2.zero, false, false, false, Vector2.left);
-Check(aimed.Hero.Action=="idle" && !aimed.InRange && aimed.Rival.Hp==aimed.Rival.MaxHp,
+Check(aimed.Hero.Action==Act.Idle && !aimed.InRange && aimed.Rival.Hp==aimed.Rival.MaxHp,
     "Cupcake atacou de costas para o rival");
 for (int i=0; i<10; i++) aimed.Step(Vector2.zero, false, false, false, Vector2.right);
 Check(aimed.Rival.Hp < aimed.Rival.MaxHp, "Mirar no rival não iniciou o corte automático");
@@ -53,20 +53,20 @@ answer.Step(Vector2.zero, true, false, false, Vector2.right);
 for (int i=0; i<20; i++) answer.Step(Vector2.zero, false, false, false, Vector2.right);
 Check(answer.CounterLeft>0, "A esquiva com mira não abriu o contra-ataque");
 for (int i=0; i<8; i++) answer.Step(Vector2.zero, false, i==0, false, Vector2.right);
-Check(answer.Hero.Action=="counter" && answer.Rival.Hp<answer.Rival.MaxHp, "O contra-ataque mirado não acertou");
+Check(answer.Hero.Action==Act.Counter && answer.Rival.Hp<answer.Rival.MaxHp, "O contra-ataque mirado não acertou");
 
 var cancel = new Duel(1);
-for(int tick=0;tick<90 && cancel.Hero.Action!="attack";tick++)
+for(int tick=0;tick<90 && cancel.Hero.Action!=Act.Attack;tick++)
     cancel.Step(Vector2.right,false,false,false);
-Check(cancel.Hero.Action=="attack","O movimento bloqueou o ataque automático");
+Check(cancel.Hero.Action==Act.Attack,"O movimento bloqueou o ataque automático");
 cancel.Step(Vector2.up,true,true,false);
-Check(cancel.Hero.Action=="dodge","Esquiva perdeu prioridade para a estocada");
+Check(cancel.Hero.Action==Act.Dodge,"Esquiva perdeu prioridade para a estocada");
 
 var skip = new Duel(1);
 for (int tick=0;tick<150 && !skip.CanChain;tick++) skip.Step(Vector2.right,false,false,false);
 Check(skip.CanChain,"O primeiro corte não abriu a janela de elo");
 skip.Step(Vector2.up,true,false,false);
-Check(!skip.CanChain && skip.Hero.Action=="dodge","A dica de elo continuou ativa durante a esquiva");
+Check(!skip.CanChain && skip.Hero.Action==Act.Dodge,"A dica de elo continuou ativa durante a esquiva");
 
 var lesson = new Duel(0, true);
 for (int i=0;i<570;i++) lesson.Step(Vector2.zero,false,false,false);
@@ -89,7 +89,7 @@ for (int round = -1; round <= 3; round++)
     {
         var timing = new Duel(round);
         int perfect = 0;
-        timing.Cue += (kind, a, b, n) => { if (kind == "perfect") perfect++; };
+        timing.Cue += (kind, a, b, n) => { if (kind == Cue.Perfect) perfect++; };
         for (int tick = 0; tick < 240 && !timing.Warning; tick++)
             timing.Step(Vector2.zero, false, false, false);
         Check(timing.Warning, "Faltou o aviso da rodada " + round);
@@ -116,9 +116,9 @@ for (int press = 0; press <= 12; press++)
     int perfect = 0, arts = 0, counters = 0;
     early.Cue += (kind, a, b, n) =>
     {
-        if (kind == "perfect") perfect++;
-        if (kind == "art") arts++;
-        if (kind == "counter") counters++;
+        if (kind == Cue.Perfect) perfect++;
+        if (kind == Cue.Art) arts++;
+        if (kind == Cue.Counter) counters++;
     };
     for (int tick = 0; tick < 240 && !early.DodgeNow; tick++) early.Step(Vector2.zero, false, false, false);
     for (int tick = 0; tick < delay; tick++) early.Step(Vector2.zero, false, false, false);
@@ -127,8 +127,8 @@ for (int press = 0; press <= 12; press++)
     for (int tick = 0; tick < 35; tick++)
     {
         early.Step(Vector2.zero, tick == 0, tick == press, false);
-        if (tick < response) Check(early.Hero.Action == "dodge", "O contra-ataque interrompeu a esquiva");
-        if (tick == response) Check(early.Hero.Action == "counter", "Comando perdido durante a esquiva");
+        if (tick < response) Check(early.Hero.Action == Act.Dodge, "O contra-ataque interrompeu a esquiva");
+        if (tick == response) Check(early.Hero.Action == Act.Counter, "Comando perdido durante a esquiva");
     }
     Check(perfect == 1 && arts == 1 && counters == 1 && early.CounterFraction == 0,
         $"Erro na rodada {round}, esquiva no passo {delay}, resposta {press} passos depois");
@@ -145,7 +145,7 @@ foreach (int extra in new[] { 0, 1 })
     Check((late.CounterLeft > 0) == (extra == 0) && Mathf.Approximately(late.CounterFraction, (1 - extra) / 102f),
         "Duração incorreta do contra-ataque");
     late.Step(Vector2.zero, false, true, false);
-    Check(late.Hero.Action == (extra == 0 ? "counter" : "thrust"), "O golpe divergiu da indicação final");
+    Check(late.Hero.Action == (extra == 0 ? Act.Counter : Act.Thrust), "O golpe divergiu da indicação final");
 
     var link = new Duel(0);
     for (int tick = 0; tick < 150 && !link.CanChain; tick++) link.Step(Vector2.zero, false, false, false);
@@ -161,8 +161,8 @@ var twice = new Duel(2);
 int perfects = 0, replies = 0;
 twice.Cue += (kind, a, b, n) =>
 {
-    if (kind == "perfect") perfects++;
-    if (kind == "counter") replies++;
+    if (kind == Cue.Perfect) perfects++;
+    if (kind == Cue.Counter) replies++;
 };
 for (int tick = 0; tick < 240 && !twice.DodgeNow; tick++) twice.Step(Vector2.zero, false, false, false);
 twice.Step(Vector2.right, true, false, false);
@@ -177,7 +177,7 @@ queued.Step(Vector2.left, true, false, false);
 for (int i = 0; i < 28; i++) queued.Step(Vector2.zero, false, false, false);
 queued.Step(Vector2.up, true, false, false);
 for (int i = 0; i < 5; i++) queued.Step(Vector2.zero, false, false, false);
-Check(queued.Hero.Action == "dodge" && queued.Hero.Velocity.y > 10,
+Check(queued.Hero.Action == Act.Dodge && queued.Hero.Velocity.y > 10,
     "A direção do toque foi perdida durante a recarga da esquiva");
 
 var rng = new System.Random(751);
@@ -202,7 +202,7 @@ for(int round=-1;round<=3;round++)
     {
         var d=new Duel(round);
         int hits=0;
-        d.Cue+=(kind,a,b,n)=>{if(kind=="hit") hits++;};
+        d.Cue+=(kind,a,b,n)=>{if(kind==Cue.Hit) hits++;};
         int tick=0;
         while (!d.Won && !d.Lost && tick++<3600)
         {
