@@ -689,21 +689,21 @@ namespace Mare
         {
             bool first = routeSide == -2;
             bool newStage = lastStage != stage;
+            var step = Story.At(stage);
             bool arrived = city.AtGoal(stage);
             var goal = city.Goal(stage);
             if (newStage)
             {
                 lastStage = stage;
                 walked = false;
-                Fit(objective, Story.Mission(stage));
-                Fit(routeLabel, Story.Destination(stage));
+                Fit(objective, step.Mission);
+                Fit(routeLabel, step.Goal.Name);
             }
             if (newStage || arrived != atDestination)
             {
                 atDestination = arrived;
                 chapterTitle.color = arrived ? Mint : Gold;
-                Fit(chapterTitle, arrived ? "VOCÊ CHEGOU" : stage is Chapter.Sailing or Chapter.Complete
-                    ? "A SARDINHA" : "O TORNEIO DAS NOVE VIDAS");
+                Fit(chapterTitle, arrived ? "VOCÊ CHEGOU" : step.Banner);
                 distanceLabel.enabled = !arrived;
                 compass.gameObject.SetActive(!arrived);
             }
@@ -735,7 +735,7 @@ namespace Mare
                 districtName.anchoredPosition = new Vector2(0, -65 + lift);
             }
 
-            var point = cam.WorldToViewportPoint(goal + Vector3.up * (Story.Contact(stage) < 0 ? 1.05f : 2.48f));
+            var point = cam.WorldToViewportPoint(goal + Vector3.up * step.Goal.Marker);
             int side = point.x < .04f ? -1 : point.x > .96f ? 1 : 0;
             if (side != routeSide)
             {
@@ -797,7 +797,7 @@ namespace Mare
                 ((RectTransform)use.transform.parent).anchoredPosition = new Vector2(-line * .5f - 5, 0);
             }
             string hintText = "";
-            if (!interact && lastStage == Chapter.Boat && !walked)
+            if (!interact && Story.At(lastStage).WalkHint && !walked)
                 hintText = portGamepad ? "Use o <color=#FFC369>analógico</color> para ir até Tito, no cais."
                     : "Use <color=#FFC369>WASD</color> ou as <color=#FFC369>setas</color> para ir até Tito, no cais.";
             else if (!interact && nearCrate)

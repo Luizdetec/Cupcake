@@ -64,7 +64,8 @@ namespace Mare
         // In the story the last hit must wait for a technique, and the HUD coaches the strikes.
         public bool TeachesBlade;
 
-        public int Cat, Face;
+        public Cat Cat;
+        public int Face;
         public Vector3 Arena, Exit;
         // Time scale while AGORA shows. At 1 only the extra dodge time option slows it, to .5.
         public float DodgeSlow = 1;
@@ -72,7 +73,7 @@ namespace Mare
         public float TellSlow = 1;
         public string LossTip;
         public string PauseTip = "Os cortes saem sozinhos de perto. Esquive no AGORA para liberar o contra-ataque. Sem direção, Cupcake recua.";
-        public int Absent;
+        public Person? Absent;
         public bool Crowd;
     }
 
@@ -85,11 +86,11 @@ namespace Mare
             Health = 1, Rest = 33, Pursuit = 2.22f,
             Pattern = new[] { new Strike(Act.Attack, "Golpe de treino", 50, 50, 20, 1.78f, 75f) },
             Armed = false, WonByDodge = true,
-            Cat = 1, Face = 1, Arena = new Vector3(-19, 0, 0), Exit = new Vector3(-20.4f, 0, .3f),
+            Cat = Cat.Bruma, Face = 1, Arena = new Vector3(-19, 0, 0), Exit = new Vector3(-20.4f, 0, .3f),
             DodgeSlow = .35f, TellSlow = .55f,
             LossTip = "Solte a direção e deixe Bruma se aproximar. Espere aparecer AGORA para esquivar. Uma esquiva perfeita basta.",
             PauseTip = "Uma esquiva perfeita basta. Fique no alcance de Bruma, solte a direção e esquive quando aparecer AGORA.",
-            Absent = 2
+            Absent = Person.Bruma
         };
 
         public static readonly Rival BladeLesson = new()
@@ -98,10 +99,10 @@ namespace Mare
             Health = 85, Rest = 26, Pursuit = 2.22f,
             Pattern = new[] { new Strike(Act.Attack, "Corte aberto", 45, 34, 9, 1.53f, 69f) },
             TeachesBlade = true,
-            Cat = 1, Face = 1, Arena = new Vector3(-19, 0, 0), Exit = new Vector3(-20.4f, 0, .3f),
+            Cat = Cat.Bruma, Face = 1, Arena = new Vector3(-19, 0, 0), Exit = new Vector3(-20.4f, 0, .3f),
             TellSlow = .80f,
             LossTip = "Ao acertar um corte, emende a Estocada antes que a janela de elo se feche.",
-            Absent = 2
+            Absent = Person.Bruma
         };
 
         public static readonly Rival Lila = new()
@@ -114,9 +115,9 @@ namespace Mare
                 new Strike(Act.Thrust, "Estocada longa", 35, 34, 28, 2.30f, 29f)
             },
             Strafe = 3.15f, Flanks = true,
-            Cat = 2, Face = 4, Exit = new Vector3(4.2f, 0, .35f),
+            Cat = Cat.Lila, Face = 4, Exit = new Vector3(4.2f, 0, .35f),
             LossTip = "Lila sai de lado depois de atacar. Deixe que ela venha até você e use a Estocada para recuperar a distância.",
-            Absent = 1, Crowd = true
+            Absent = Person.Bento, Crowd = true
         };
 
         public static readonly Rival Balu = new()
@@ -130,9 +131,9 @@ namespace Mare
                 new Strike(Act.Reverse, "Varredura", 34, 24, 30, 1.95f, 105f)
             },
             Shove = 8.6f, Flanks = true,
-            Cat = 3, Face = 5, Exit = new Vector3(4.2f, 0, .35f),
+            Cat = Cat.Balu, Face = 5, Exit = new Vector3(4.2f, 0, .35f),
             LossTip = "O giro de Balu atinge todos os lados. Quando aparecer AGORA, esquive para atravessar o golpe.",
-            Absent = 1, Crowd = true
+            Absent = Person.Bento, Crowd = true
         };
 
         public static readonly Rival Bento = new()
@@ -146,9 +147,9 @@ namespace Mare
                 new Strike(Act.Reverse, "Corte de retorno", 29, 24, 34, 2.04f, 115f)
             },
             Strafe = 1.93f, Flanks = true, Guards = true, ShrugsLateFinish = true,
-            Cat = 4, Face = 2, Exit = new Vector3(4.2f, 0, .35f),
+            Cat = Cat.Bento, Face = 2, Exit = new Vector3(4.2f, 0, .35f),
             LossTip = "Se Bento levantar a guarda, circule até o flanco dele. Aproveite o instante depois da estocada.",
-            Absent = 1, Crowd = true
+            Absent = Person.Bento, Crowd = true
         };
 
         public static readonly Rival[] All = { DodgeLesson, BladeLesson, Lila, Balu, Bento };

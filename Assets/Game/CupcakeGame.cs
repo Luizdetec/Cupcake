@@ -32,7 +32,7 @@ namespace Mare
         public Chapter Stage { get; private set; }
         public Promenade City { get; private set; }
         public Swordplay Combat { get; private set; }
-        public int Money => Stage == Chapter.Prize ? 912 : 12;
+        public int Money => At(Stage).Money;
 
         void Awake()
         {
@@ -43,7 +43,7 @@ namespace Mare
             Application.targetFrameRate = 120;
             autoAim = PlayerPrefs.GetInt("autoAim", 0) != 0;
             town = new PortTown(transform);
-            hero = new CatRig(transform, 0);
+            hero = new CatRig(transform, Cat.Cupcake);
             sound = new Soundtrack(gameObject);
             hud = new Hud(transform);
             ink = new CombatInk(transform);
@@ -75,15 +75,7 @@ namespace Mare
             pages = data & 31;
             Stage = (Chapter)Mathf.Clamp(data >> 5, 0, (int)Chapter.Complete);
             free = false;
-            var spawn = Stage switch
-            {
-                Chapter.Boat => new Vector3(22, 0, -1),
-                Chapter.Dodge or Chapter.Blade => new Vector3(-16, 0, .3f),
-                Chapter.Prize => new Vector3(6, 0, -.7f),
-                Chapter.Sailing or Chapter.Complete => new Vector3(28, 0, .2f),
-                _ => new Vector3(3, 0, .4f)
-            };
-            Walk(spawn);
+            Walk(At(Stage).Spawn);
             if (fresh || !PlayerPrefs.HasKey(SaveKey)) Save();
         }
 
@@ -99,7 +91,7 @@ namespace Mare
             Mode = ScreenMode.City;
             town.Boat.position = dock;
             City.Reset(spawn, pages);
-            City.Populate(-1, true);
+            City.Populate(null, true);
             hero.Place(spawn, 136);
             lookAhead = Vector3.zero;
             cursorNearHero = false;
@@ -112,10 +104,10 @@ namespace Mare
         {
             int found = City.Move(c, hero, dt);
             if (found != 0) { pages |= found; Save(); }
-            string near = Contact(Stage) < 0 && City.OnPier ? "Embarcar" : City.Near;
+            string near = City.Prompt(Stage);
             if (!c.use || near == "") return;
             quest = City.AtGoal(Stage);
-            conversation = quest ? Talk(Stage) : Chatter(City.Nearest);
+            conversation = quest ? At(Stage).Talk() : City.Nearest.Chatter;
             line = 0;
             Mode = ScreenMode.Talk;
             hud.Display(false, false, true, false);
@@ -139,30 +131,24 @@ namespace Mare
             }
             if (!c.use && !c.click) return;
             if (++line < conversation.Length) { Speak(); return; }
+            string notice = null;
             if (quest)
             {
-                Rival rival = Stage switch
+                var step = At(Stage);
+                if (step.Duel != null)
                 {
-                    Chapter.Dodge => Rivals.DodgeLesson,
-                    Chapter.Blade => Rivals.BladeLesson,
-                    Chapter.Quarter => Rivals.Lila,
-                    Chapter.Semi => Rivals.Balu,
-                    Chapter.Final => Rivals.Bento,
-                    _ => null
-                };
-                if (rival != null)
-                {
-                    BeginFight(rival);
+                    BeginFight(step.Duel);
                     return;
                 }
-                if (Stage is Chapter.Sailing or Chapter.Complete) { Sail(); return; }
+                if (step.Goal == Pier) { Sail(); return; }
+                notice = step.Notice;
                 Stage++;
                 sound.Play(Sfx.Pickup);
                 Save();
             }
             Mode = ScreenMode.City;
             hud.Display(true, false, false, false);
-            if (Stage == Chapter.Sailing && quest) hud.Notify("A Sardinha é sua!", Gold, 2);
+            if (notice != null) hud.Notify(notice, Gold, 2);
         }
 
         void Arena()
@@ -194,17 +180,8 @@ namespace Mare
             string message;
             if (!won) message = Combat.Rival.LossTip;
             else if (free) message = $"{Combat.Rival.Name} reconhece sua vitória.";
-            else
-            {
-                message = Stage switch
-                {
-                    Chapter.Blade => "Bruma entrega seu sabre de treino. Fale com ela para aprender os primeiros cortes.",
-                    Chapter.Quarter => "Você aprendeu os cortes automáticos, a Estocada e o Giro de Maré. Bento espera na praça.",
-                    Chapter.Semi => "Lila pede uma revanche para depois da soneca. Balu, o padeiro, já está na praça.",
-                    Chapter.Final => "A praça inteira mia seu nome. Bento desce da tribuna e desembainha o sabre.",
-                    _ => "Campeã das Nove Vidas! Você recebeu 900 coroas. Já pode comprar a Sardinha."
-                };
-            }
+            // The win already moved the story to the next step.
+            else message = At(Stage - 1).Victory;
             string leave = free ? "Escolher adversário" : "Voltar à cidade";
             hud.Display(false, false, false, false);
             hud.Menu(name, message, Choose, won && !free ? new[] { "Continuar" } : new[] { won ? "Lutar de novo" : "Tentar de novo", leave });
@@ -256,7 +233,7 @@ namespace Mare
             Mode = ScreenMode.Pause;
             bool fighting = resume == ScreenMode.Match;
             string guide = !fighting
-                ? Mission(Stage) + ". Para completar a carta náutica, suba nos caixotes baixos e salte pelos toldos. Procure também no cais."
+                ? At(Stage).Mission + ". Para completar a carta náutica, suba nos caixotes baixos e salte pelos toldos. Procure também no cais."
                 : Combat.Rival.PauseTip;
             string commands = !fighting ? Controls.UsingPad
                 ? "Analógico   Mover       RB   Saltar       B   Esquivar       A   Conversar"
@@ -434,7 +411,7 @@ namespace Mare
             {
                 case ScreenMode.City: Explore(c, dt); break;
                 case ScreenMode.Talk:
-                    City.FacePartner(hero, dt, conversation[line].Who == "Cupcake");
+                    City.FacePartner(hero, dt, conversation[line].ByHero);
                     AdvanceText(c);
                     break;
                 case ScreenMode.Match:
@@ -462,15 +439,14 @@ namespace Mare
             if (Mode == ScreenMode.City || Mode == ScreenMode.Match || Mode == ScreenMode.Talk)
             {
                 bool fighting = Mode == ScreenMode.Match;
-                City.Animate(dt, clock, Mode == ScreenMode.Talk && conversation[line].Who != "Cupcake",
+                City.Animate(dt, clock, Mode == ScreenMode.Talk && !conversation[line].ByHero,
                     fighting ? Combat.Applause : 0);
                 ink.Draw(dt, hero.Root.position, fighting ? 0 : City.Floor, Combat.Fight, Combat.Center, fighting, Mode == ScreenMode.Talk);
             }
             if (Mode is ScreenMode.City or ScreenMode.Talk or ScreenMode.Match or ScreenMode.Ship) Follow(dt);
             if (Mode == ScreenMode.City)
             {
-                string prompt = Contact(Stage) < 0 && City.OnPier ? "Embarcar" : City.Near;
-                hud.World(cam, City, Stage, prompt, Money, dt);
+                hud.World(cam, City, Stage, City.Prompt(Stage), Money, dt);
             }
             if (Mode == ScreenMode.Match) hud.PositionActionCue(cam, hero.Root.position);
             hud.Tick(cam, dt);

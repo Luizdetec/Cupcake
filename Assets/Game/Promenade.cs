@@ -20,13 +20,9 @@ namespace Mare
         readonly Market market = new();
         readonly float[] pageAltitudes = new float[5];
         readonly Transform[] charts = new Transform[5];
-        readonly CatRig[] neighbors = new CatRig[6];
+        readonly CatRig[] neighbors = new CatRig[Story.Townsfolk.Count];
         readonly CatRig[] crowd = new CatRig[12];
-        readonly Vector3[] homes = {
-            new(27.6f,0,1.35f),new(5.6f,0,1.4f),new(-19,0,1.45f),
-            new(-31,0,.6f),new(13,0,-2),new(-10,0,-1.8f)
-        };
-        readonly string[] prompts = { "Falar com Tito", "Falar com Bento", "Falar com Bruma", "Falar com Pingo", "Falar com Dona Nuvem", "Falar com Farofa" };
+        static readonly Cat[] Audience = { Cat.Sailor, Cat.Ginger, Cat.Rosette, Cat.Beanie, Cat.Patch, Cat.Snow };
         readonly Transform props;
         readonly Soundtrack sound;
         readonly CombatInk ink;
@@ -36,14 +32,14 @@ namespace Mare
         Vector3 conversationOffset;
         public Vector3 Position { get; private set; }
         public float Floor { get; private set; }
-        public int Nearest { get; private set; } = -1;
+        public Neighbor Nearest { get; private set; }
         public int Pages { get; private set; }
         public Vector3 Velocity => velocity.XZ();
         public bool Dashing => dash > 0;
         public float DodgeReady => Mathf.Clamp01(1 - cooldown / DashCooldown);
-        public bool AtGoal(Chapter step) => Story.Contact(step) < 0 ? OnPier : Nearest == Story.Contact(step);
-        public Vector3 Partner => Nearest < 0 ? Position + Vector3.right : homes[Nearest];
-        public string Near => Nearest < 0 ? "" : prompts[Nearest];
+        public bool AtGoal(Chapter step) => Story.At(step).Goal == Story.Pier ? OnPier : Nearest == Story.At(step).Goal;
+        public Vector3 Partner => Nearest == null ? Position + Vector3.right : Nearest.Position;
+        public string Prompt(Chapter step) => Story.At(step).Goal == Story.Pier && OnPier ? Story.Pier.Prompt : Nearest == null ? "" : Nearest.Prompt;
         public bool OnPier => Position.x >= 30 && Mathf.Abs(Position.z) < 2.6f;
         public bool NearStep
         {
@@ -60,7 +56,7 @@ namespace Mare
                 return false;
             }
         }
-        public Vector3 Goal(Chapter step) => Story.Contact(step) < 0 ? new Vector3(31, 0, 0) : homes[Story.Contact(step)];
+        public Vector3 Goal(Chapter step) => Story.At(step).Goal.Position;
 
         public Promenade(Transform root, Soundtrack audio, CombatInk effects, Hud interfaceView)
         {
@@ -69,16 +65,16 @@ namespace Mare
             hud = interfaceView;
             props = new GameObject("Atalhos").transform;
             props.SetParent(root, false);
-            int[] variants = { 5, 4, 1, 6, 7, 8 };
             for (int i = 0; i < neighbors.Length; i++)
             {
-                var cat = new CatRig(root, variants[i]);
-                cat.Place(homes[i], 193);
+                var person = Story.Townsfolk[(Person)i];
+                var cat = new CatRig(root, person.Cat);
+                cat.Place(person.Position, 193);
                 neighbors[i] = cat;
             }
             for (int i = 0; i < crowd.Length; i++)
             {
-                var cat = new CatRig(root, 9 + (i % 3 + i / 6 * 3 + i % 6 / 3) % 6);
+                var cat = new CatRig(root, Audience[(i % 3 + i / 6 * 3 + i % 6 / 3) % 6]);
                 int seat = i % 6;
                 var position = new Vector3((i < 6 ? -4.2f : 4.2f) + (seat % 3 - 1) * 1.02f, .47f + seat / 3 * .68f, 6.1f + seat / 3 * 1.17f);
                 cat.Place(position, i < 6 ? 150 : 210);
@@ -118,11 +114,11 @@ namespace Mare
             chart.position = new Vector3(x, pageAltitudes[i], z);
         }
 
-        public void Populate(int hidden, bool watching)
+        public void Populate(Person? hidden, bool watching)
         {
-            for (int i = 0; i < neighbors.Length; i++) neighbors[i].Root.gameObject.SetActive(i != hidden);
+            for (int i = 0; i < neighbors.Length; i++) neighbors[i].Root.gameObject.SetActive((Person)i != hidden);
             for (int i = 0; i < crowd.Length; i++)
-                crowd[i].Root.gameObject.SetActive(watching && (hidden == -1 || i % 6 < 3));
+                crowd[i].Root.gameObject.SetActive(watching && (hidden == null || i % 6 < 3));
         }
 
         public void Reset(Vector3 place, int found)
@@ -132,7 +128,7 @@ namespace Mare
             velocity = Vector2.zero;
             Floor = rising = dash = cooldown = jumpBuffer = dashBuffer = stepDelay = 0;
             grace = .1f;
-            Nearest = -1;
+            Nearest = null;
             Pages = 0;
             for (int i = 0; i < charts.Length; i++)
             {
@@ -147,11 +143,12 @@ namespace Mare
             for (int i = 0; i < neighbors.Length; i++)
             {
                 var cat = neighbors[i];
-                if (!cat.Root.gameObject.activeSelf || Mathf.Abs(homes[i].x - Position.x) > 19) continue;
-                Vector3 toHero = Position - homes[i];
+                var person = Story.Townsfolk[(Person)i];
+                if (!cat.Root.gameObject.activeSelf || Mathf.Abs(person.Position.x - Position.x) > 19) continue;
+                Vector3 toHero = Position - person.Position;
                 float yaw = toHero.sqrMagnitude < 7 ? Mathf.Atan2(toHero.x, toHero.z) * Mathf.Rad2Deg : 193 + Mathf.Sin(time + i) * 15;
                 cat.Turn(Quaternion.Euler(0, yaw, 0) * Vector3.forward, dt);
-                cat.Pose(dt, Vector3.zero, false, partnerSpeaking && Nearest == i ? Act.Talk : Act.Idle, 0, 0);
+                cat.Pose(dt, Vector3.zero, false, partnerSpeaking && Nearest == person ? Act.Talk : Act.Idle, 0, 0);
             }
             for (int i = 0; i < crowd.Length; i++)
             {
@@ -265,20 +262,21 @@ namespace Mare
             pos += velocity * dt;
             pos.x = Mathf.Clamp(pos.x, -35.6f, 31.72f);
             pos.y = Mathf.Clamp(pos.y, -4.19f, 4.18f);
-            Nearest = -1;
+            Nearest = null;
             float closest = 2.3f;
-            for (int i = 0; i < homes.Length; i++)
+            for (int i = 0; i < neighbors.Length; i++)
             {
-                Vector2 gap = pos - homes[i].Flat();
+                var person = Story.Townsfolk[(Person)i];
+                Vector2 gap = pos - person.Position.Flat();
                 float dist = gap.magnitude;
                 if (Position.y < .7f && dist < .70f)
                 {
                     var normal = dist > .0001f ? gap / dist : wanted.sqrMagnitude > .001f ? wanted.normalized : Vector2.down;
-                    pos = homes[i].Flat() + normal * .70f;
+                    pos = person.Position.Flat() + normal * .70f;
                 }
                 if (dist < closest && Position.y < .25f)
                 {
-                    Nearest = i;
+                    Nearest = person;
                     closest = dist;
                 }
             }

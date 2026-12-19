@@ -4,14 +4,15 @@ using static UnityEngine.Mathf;
 
 namespace Mare
 {
+    public enum Cat
+    {
+        Cupcake, Bruma, Lila, Balu, Bento, Tito, Pingo, Nuvem, Farofa,
+        Sailor, Ginger, Rosette, Beanie, Patch, Snow
+    }
+
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public sealed partial class CatRig
     {
-        enum Cat
-        {
-            Cupcake, Bruma, Lila, Balu, Bento, Tito, Pingo, Nuvem, Farofa,
-            Sailor, Ginger, Rosette, Beanie, Patch, Snow
-        }
         enum Bone
         {
             Hip, Coat, Head, EarL, EarR, EyeL, EyeR,
@@ -42,9 +43,8 @@ namespace Mare
 
         Transform Joint(Bone id) => bones[(int)id];
 
-        public CatRig(Transform parent, int variant)
+        public CatRig(Transform parent, Cat role)
         {
-            var role = (Cat)(variant < 9 ? Max(0, variant) : 9 + (variant - 9) % 6);
             if (!Wardrobe.TryGetValue(role, out suit))
             {
                 suit = new Costume(role);
@@ -71,7 +71,7 @@ namespace Mare
             steel = weapon.gameObject.AddComponent<MeshRenderer>();
             steel.sharedMaterial = paint;
             Tip = Pivot(weapon, "Blade tip", suit.Point);
-            clock = .271f * ((variant * 5) % 13);
+            clock = .271f * (((int)role * 5) % 13);
             previousHeading = Root.forward;
             Pose(0, Vector3.zero, false, Act.Idle, 0, 0);
         }

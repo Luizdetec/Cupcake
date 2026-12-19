@@ -11,7 +11,7 @@ void Check(bool ok, string why)
 
 Check(Application.isEditor && Application.isPlaying, "Execute o teste em Play no Editor.");
 var result = new List<string>();
-var cat = new CatRig(null, 0);
+var cat = new CatRig(null, Cat.Cupcake);
 try
 {
     var bones = cat.Root.GetComponent<SkinnedMeshRenderer>().bones;

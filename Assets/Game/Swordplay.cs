@@ -8,12 +8,12 @@ namespace Mare
     {
         const float Tick = 1f / 60;
         readonly CatRig hero;
-        readonly Dictionary<int, CatRig> opponents = new();
+        readonly Dictionary<Cat, CatRig> opponents = new();
         readonly Hud hud;
         readonly Soundtrack sound;
         readonly CombatInk ink;
         readonly TrailRenderer blade;
-        readonly Dictionary<int, TrailRenderer> blades = new();
+        readonly Dictionary<Cat, TrailRenderer> blades = new();
         CatRig opponent;
         TrailRenderer enemyBlade;
         float time, held, heroFlash, enemyFlash, beat, finalPose;
